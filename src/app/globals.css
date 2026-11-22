@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --background: #f6f7f9;
+  --foreground: #0b0f19;
+  --card: #ffffff;
+  --card-foreground: #0b0f19;
+  --muted: #f1f3f6;
+  --muted-foreground: #5b6474;
+  --border: #e3e6eb;
+  --input: #d7dbe2;
+  --ring: #2a78d6;
+  --primary: #1f6fd1;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e8f1fc;
+  --accent: #eef2f7;
+  --positive: #006300;
+  --positive-soft: #e6f4e6;
+  --negative: #c42f2f;
+  --negative-soft: #fbeaea;
+  --warning: #9a6700;
+
+  /* Gráficos — paleta categórica validada (modo claro) */
+  --chart-surface: #ffffff;
+  --chart-grid: #e1e0d9;
+  --chart-axis: #898781;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
+  --series-other: #898781;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0b0d12;
+  --foreground: #eef0f4;
+  --card: #14171e;
+  --card-foreground: #eef0f4;
+  --muted: #1b1f28;
+  --muted-foreground: #9aa3b2;
+  --border: #252a35;
+  --input: #2e3442;
+  --ring: #3987e5;
+  --primary: #3987e5;
+  --primary-foreground: #ffffff;
+  --primary-soft: #16263d;
+  --accent: #1c2130;
+  --positive: #2fb52f;
+  --positive-soft: #10260f;
+  --negative: #ef6b6b;
+  --negative-soft: #2d1416;
+  --warning: #f0b429;
+
+  --chart-surface: #14171e;
+  --chart-grid: #2c2c2a;
+  --chart-axis: #898781;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+  --series-other: #898781;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-warning: var(--warning);
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    /* campos focados não ficam sob a barra de navegação inferior (mobile) */
+    scroll-padding-bottom: 6rem;
+    scroll-padding-top: 4.5rem;
+  }
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-bottom: 1rem;
+      scroll-padding-top: 1rem;
+    }
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-feature-settings: "cv11", "ss01";
+  }
+  /* Itens de grid não devem crescer além da trilha (evita rolagem horizontal no celular) */
+  .grid > * {
+    min-width: 0;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0.6;
+    cursor: pointer;
+  }
+  .dark input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+/* Recharts — tipografia e cores de eixos discretas */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--chart-axis);
+  font-size: 11px;
+}
+.recharts-cartesian-grid line {
+  stroke: var(--chart-grid);
+}
+.recharts-surface:focus,
+.recharts-wrapper:focus,
+.recharts-sector:focus {
+  outline: none;
+}

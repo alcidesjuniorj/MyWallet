@@ -1,0 +1,238 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Currency {
+  BRL
+  USD
+}
+
+enum AssetClass {
+  STOCK_BR
+  FII
+  ETF_BR
+  BDR
+  STOCK_US
+  REIT
+  ETF_US
+  CRYPTO
+  FIXED_INCOME
+}
+
+enum QuoteSource {
+  BRAPI
+  YAHOO
+  COINGECKO
+  FIXED_INCOME
+  MANUAL
+}
+
+enum RateIndex {
+  PRE
+  CDI
+  SELIC
+  IPCA
+}
+
+enum TransactionType {
+  BUY
+  SELL
+  LEND_FEE
+  DIVIDEND
+  JCP
+  FII_INCOME
+  INTEREST
+  DEPOSIT
+  WITHDRAW
+  SPLIT
+  GROUPING
+  BONUS
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  baseCurrency Currency @default(BRL)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  brokers        Broker[]
+  brokerAccounts BrokerAccount[]
+  portfolios     Portfolio[]
+  assets         Asset[]
+}
+
+/// Catálogo de corretoras. userId nulo = corretora global (seed); preenchido = cadastrada pelo usuário.
+model Broker {
+  id        String   @id @default(cuid())
+  name      String
+  country   String   @default("BR")
+  cnpj      String?
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  accounts BrokerAccount[]
+
+  @@unique([name, userId])
+}
+
+/// Vínculo do titular com uma corretora (conta).
+model BrokerAccount {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brokerId      String
+  broker        Broker   @relation(fields: [brokerId], references: [id])
+  nickname      String?
+  accountNumber String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model Portfolio {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  color       String   @default("#10b981")
+  /// Meta de alocação por classe: { "STOCK_BR": 40, "FII": 30, ... } (percentuais)
+  targetAllocation Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transactions Transaction[]
+  snapshots    PortfolioSnapshot[]
+
+  @@index([userId])
+}
+
+model Asset {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker      String
+  name        String
+  assetClass  AssetClass
+  currency    Currency    @default(BRL)
+  quoteSource QuoteSource
+  /// Identificador no provedor (ex.: "bitcoin" na CoinGecko, "PETR4.SA" no Yahoo)
+  externalId  String?
+
+  // Renda fixa
+  issuer     String?
+  rateIndex  RateIndex?
+  /// PRE: taxa anual % | CDI/SELIC: % do índice | IPCA: spread anual % (IPCA + x)
+  rate       Decimal?   @db.Decimal(12, 4)
+  maturity   DateTime?  @db.Date
+
+  /// Preço informado manualmente (quoteSource = MANUAL)
+  manualPrice Decimal? @db.Decimal(28, 10)
+
+  createdAt DateTime @default(now())
+
+  quote        PriceQuote?
+  history      PriceHistory[]
+  transactions Transaction[]
+
+  @@unique([userId, ticker])
+}
+
+model Transaction {
+  id              String          @id @default(cuid())
+  portfolioId     String
+  portfolio       Portfolio       @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount   @relation(fields: [brokerAccountId], references: [id])
+  assetId         String?
+  asset           Asset?          @relation(fields: [assetId], references: [id])
+  type            TransactionType
+  date            DateTime        @db.Date
+  /// Quantidade (compra, venda, bonificação)
+  quantity        Decimal         @default(0) @db.Decimal(28, 10)
+  /// Preço unitário (compra, venda, custo atribuído na bonificação)
+  unitPrice       Decimal         @default(0) @db.Decimal(28, 10)
+  /// Valor total (proventos, aluguel, depósito, saque)
+  amount          Decimal         @default(0) @db.Decimal(20, 8)
+  /// Corretagem, emolumentos e taxas
+  fees            Decimal         @default(0) @db.Decimal(20, 8)
+  /// Impostos retidos (IR na fonte de JCP, IRRF etc.)
+  taxes           Decimal         @default(0) @db.Decimal(20, 8)
+  /// Fator de desdobramento/grupamento (ex.: 2 = 1 vira 2; grupamento 10 = 10 viram 1)
+  ratio           Decimal?        @db.Decimal(20, 10)
+  currency        Currency        @default(BRL)
+  /// Câmbio para a moeda base na data (1 para BRL)
+  fxRate          Decimal         @default(1) @db.Decimal(20, 8)
+  notes           String?
+  createdAt       DateTime        @default(now())
+
+  @@index([portfolioId, date])
+  @@index([assetId])
+}
+
+/// Última cotação conhecida de cada ativo (cache).
+model PriceQuote {
+  assetId       String   @id
+  asset         Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  price         Decimal  @db.Decimal(28, 10)
+  changePercent Decimal? @db.Decimal(12, 4)
+  currency      Currency
+  fetchedAt     DateTime @default(now())
+}
+
+model FxRate {
+  pair      String   @id // ex.: "USDBRL"
+  rate      Decimal  @db.Decimal(20, 8)
+  fetchedAt DateTime @default(now())
+}
+
+/// Taxas de índices (BCB SGS). CDI/SELIC: % ao dia; IPCA: % ao mês (date = 1º dia do mês).
+model IndexRate {
+  index RateIndex
+  date  DateTime  @db.Date
+  value Decimal   @db.Decimal(16, 8)
+
+  @@id([index, date])
+}
+
+/// Foto diária do patrimônio da carteira (evolução patrimonial).
+model PortfolioSnapshot {
+  portfolioId String
+  portfolio   Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  date        DateTime  @db.Date
+  invested    Decimal   @db.Decimal(20, 8)
+  marketValue Decimal   @db.Decimal(20, 8)
+
+  @@id([portfolioId, date])
+}
+
+/// Fechamento mensal (1º dia do mês) na moeda do ativo — usado na evolução patrimonial.
+model PriceHistory {
+  assetId String
+  asset   Asset    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  date    DateTime @db.Date
+  close   Decimal  @db.Decimal(28, 10)
+
+  @@id([assetId, date])
+}
+
+/// Câmbio mensal (1º dia do mês).
+model FxHistory {
+  pair String
+  date DateTime @db.Date
+  rate Decimal  @db.Decimal(20, 8)
+
+  @@id([pair, date])
+}
