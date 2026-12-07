@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, Upload } from "lucide-react";
 import type { AssetClass } from "@prisma/client";
 import { EvolutionChart } from "@/components/charts/evolution-chart";
 import { IncomeBars } from "@/components/charts/income-bars";
@@ -191,7 +191,14 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
                 </CardBody>
               </Card>
               <Card className="lg:col-span-3">
-                <CardHeader title="Lançamentos de proventos" />
+                <CardHeader
+                  title="Lançamentos de proventos"
+                  action={
+                    <Link href={`/operacoes/importar?carteira=${portfolio.id}`} className={buttonClasses("outline", "sm")}>
+                      <Upload className="h-3.5 w-3.5" /> Importar da B3
+                    </Link>
+                  }
+                />
                 <div className="pt-3">
                   <TransactionsList items={txs.filter((t) => ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST", "LEND_FEE"].includes(t.type))} />
                 </div>

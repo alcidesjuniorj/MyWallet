@@ -49,11 +49,29 @@ export class B3FormatError extends Error {}
 
 export const stripAccents = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
 
-const headerKey = (s: unknown) =>
+export const headerKey = (s: unknown) =>
   stripAccents(String(s ?? ""))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+
+/** Localiza a linha de cabeçalho pelo nome das colunas (não pela posição). */
+export function findHeader<C extends string>(
+  sheet: unknown[][],
+  columns: Record<C, string>,
+  required: C[],
+): { headerIdx: number; colIdx: Partial<Record<C, number>> } | null {
+  for (let i = 0; i < Math.min(sheet.length, 15); i++) {
+    const keys = (sheet[i] ?? []).map(headerKey);
+    const found: Partial<Record<C, number>> = {};
+    (Object.keys(columns) as C[]).forEach((c) => {
+      const idx = keys.indexOf(columns[c]);
+      if (idx >= 0) found[c] = idx;
+    });
+    if (required.every((c) => found[c] !== undefined)) return { headerIdx: i, colIdx: found };
+  }
+  return null;
+}
 
 const COLUMNS = {
   date: "data do negocio",
@@ -135,7 +153,7 @@ export function institutionInfo(raw: string): InstitutionInfo {
 // ---------------------------------------------------------------------------
 // Valores
 
-function parseDate(v: unknown): string | null {
+export function parseDate(v: unknown): string | null {
   if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString().slice(0, 10);
   if (typeof v === "number" && v > 20000 && v < 80000) {
     // número de série do Excel (dias desde 1899-12-30)
@@ -153,7 +171,7 @@ function parseDate(v: unknown): string | null {
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 }
 
-function parseNumber(v: unknown): Decimal | null {
+export function parseNumber(v: unknown): Decimal | null {
   if (typeof v === "number") return Number.isFinite(v) ? D(v) : null;
   let s = String(v ?? "")
     .replace(/R\$|\s/g, "")
@@ -171,32 +189,23 @@ function parseNumber(v: unknown): Decimal | null {
 // ---------------------------------------------------------------------------
 // Leitura
 
-export function computeImportKey(parts: Array<string | number>): string {
-  return "b3:" + createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 32);
+export function computeImportKey(parts: Array<string | number>, prefix = "b3"): string {
+  return `${prefix}:` + createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 32);
+}
+
+/** É o relatório "Negociação"? */
+export function isB3Negociacao(sheet: unknown[][]): boolean {
+  return findHeader(sheet, COLUMNS, REQUIRED) !== null;
 }
 
 /** Lê as linhas da planilha "Negociação" (matriz de células, primeira aba). */
 export function parseB3Negociacao(sheet: unknown[][]): { rows: B3Row[]; errors: B3ParseError[] } {
-  // localiza o cabeçalho pelo nome das colunas (não pela posição)
-  let headerIdx = -1;
-  let colIdx: Partial<Record<Col, number>> = {};
-  for (let i = 0; i < Math.min(sheet.length, 15); i++) {
-    const keys = (sheet[i] ?? []).map(headerKey);
-    const found: Partial<Record<Col, number>> = {};
-    (Object.keys(COLUMNS) as Col[]).forEach((c) => {
-      const idx = keys.indexOf(COLUMNS[c]);
-      if (idx >= 0) found[c] = idx;
-    });
-    if (REQUIRED.every((c) => found[c] !== undefined)) {
-      headerIdx = i;
-      colIdx = found;
-      break;
-    }
-  }
-  if (headerIdx < 0)
+  const header = findHeader(sheet, COLUMNS, REQUIRED);
+  if (!header)
     throw new B3FormatError(
       "Arquivo não reconhecido. Use o relatório \"Negociação\" da Área do Investidor da B3 (colunas Data do Negócio, Tipo de Movimentação, Instituição, Código de Negociação, Quantidade e Preço).",
     );
+  const { headerIdx, colIdx } = header;
 
   const rows: B3Row[] = [];
   const errors: B3ParseError[] = [];

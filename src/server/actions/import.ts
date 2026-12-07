@@ -3,17 +3,20 @@
 import { revalidatePath } from "next/cache";
 import type { ImportOverrides, ImportPreview, ImportResult } from "@/lib/import/types";
 import { requireUser } from "@/lib/session";
-import { analyzeB3File, commitB3Import, ImportError, undoImportBatch, type ImportFile } from "@/server/import/b3-import";
+import { analyzeImport, commitImport, ImportError, undoImportBatch, type ImportFile } from "@/server/import";
 
 type Res<T> = { ok: true; data: T } | { ok: false; error: string };
 
+const MAX_FILES = 20;
 const MAX_BYTES = 5 * 1024 * 1024;
 
-async function readInput(fd: FormData): Promise<{ file: ImportFile; portfolioId: string; overrides: ImportOverrides }> {
-  const f = fd.get("file");
-  if (!(f instanceof File) || f.size === 0) throw new ImportError("Selecione o arquivo .xlsx exportado da B3.");
-  if (f.size > MAX_BYTES) throw new ImportError("Arquivo muito grande (máximo 5 MB).");
-  if (!/\.xlsx$/i.test(f.name)) throw new ImportError("Formato não suportado: envie o arquivo .xlsx exportado da B3.");
+async function readInput(fd: FormData): Promise<{ files: ImportFile[]; portfolioId: string; overrides: ImportOverrides }> {
+  const files = fd.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
+  if (!files.length) throw new ImportError("Selecione o arquivo .xlsx exportado da B3.");
+  if (files.length > MAX_FILES) throw new ImportError(`Envie no máximo ${MAX_FILES} arquivos por vez.`);
+  if (files.reduce((s, f) => s + f.size, 0) > MAX_BYTES) throw new ImportError("Arquivos muito grandes (máximo 5 MB no total).");
+  const bad = files.find((f) => !/\.xlsx$/i.test(f.name));
+  if (bad) throw new ImportError(`"${bad.name}" não é .xlsx. Envie o arquivo exportado da B3.`);
   let overrides: ImportOverrides = {};
   try {
     overrides = JSON.parse(String(fd.get("overrides") ?? "{}")) as ImportOverrides;
@@ -21,7 +24,7 @@ async function readInput(fd: FormData): Promise<{ file: ImportFile; portfolioId:
     overrides = {};
   }
   return {
-    file: { name: f.name, buffer: Buffer.from(await f.arrayBuffer()) },
+    files: await Promise.all(files.map(async (f) => ({ name: f.name, buffer: Buffer.from(await f.arrayBuffer()) }))),
     portfolioId: String(fd.get("portfolioId") ?? ""),
     overrides,
   };
@@ -36,9 +39,8 @@ function fail(e: unknown): { ok: false; error: string } {
 export async function previewImportAction(fd: FormData): Promise<Res<ImportPreview>> {
   const user = await requireUser();
   try {
-    const { file, portfolioId, overrides } = await readInput(fd);
-    const { preview } = await analyzeB3File(user.id, file, portfolioId, overrides);
-    return { ok: true, data: preview };
+    const { files, portfolioId, overrides } = await readInput(fd);
+    return { ok: true, data: await analyzeImport(user.id, files, portfolioId, overrides) };
   } catch (e) {
     return fail(e);
   }
@@ -47,8 +49,8 @@ export async function previewImportAction(fd: FormData): Promise<Res<ImportPrevi
 export async function commitImportAction(fd: FormData): Promise<Res<ImportResult>> {
   const user = await requireUser();
   try {
-    const { file, portfolioId, overrides } = await readInput(fd);
-    const result = await commitB3Import(user.id, file, portfolioId, overrides);
+    const { files, portfolioId, overrides } = await readInput(fd);
+    const result = await commitImport(user.id, files, portfolioId, overrides);
     revalidatePath("/", "layout");
     return { ok: true, data: result };
   } catch (e) {

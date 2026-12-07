@@ -1,7 +1,4 @@
 import "server-only";
-import { readSheet } from "read-excel-file/node";
-import type { AssetClass } from "@prisma/client";
-import { ASSET_CLASSES, DEFAULT_CURRENCY, DEFAULT_SOURCE } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { D } from "@/lib/finance/decimal";
 import { quantity as fmtQty } from "@/lib/format";
@@ -9,8 +6,6 @@ import {
   B3_SOURCE,
   B3FormatError,
   findInvalidSells,
-  guessAssetClass,
-  institutionInfo,
   parseB3Negociacao,
   planAutoDeposits,
   type B3Row,
@@ -18,130 +13,71 @@ import {
   type PlannedDeposit,
   type SimTx,
 } from "@/lib/import/b3";
-import type {
-  ImportOverrides,
-  ImportPreview,
-  ImportPreviewAsset,
-  ImportPreviewBroker,
-  ImportResult,
-  ImportRowStatus,
-} from "@/lib/import/types";
-import { mapLimit } from "@/lib/quotes/http";
-import { lookupB3Ticker } from "@/lib/quotes/search";
+import type { ImportOverrides, ImportPreview, ImportPreviewAsset, ImportResult, ImportRowStatus } from "@/lib/import/types";
 import { toFin } from "@/server/queries/portfolio-view";
+import {
+  brDate,
+  emptyCounts,
+  existingImportKeys,
+  ImportError,
+  joinFileNames,
+  loadImportContext,
+  persistAccounts,
+  persistAssets,
+  resolveAssets,
+  resolveBrokers,
+  toDate,
+  type SheetFile,
+} from "./shared";
 
-export class ImportError extends Error {}
-
-const NEW = "new";
-const vAccount = (key: string) => `new:${key}`;
-const vAsset = (ticker: string) => `new:${ticker}`;
-const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`);
-const brDate = (ymd: string) => ymd.split("-").reverse().join("/");
+type Row = B3Row & { file: string; id: string };
 
 interface Analysis {
   preview: ImportPreview;
-  rows: B3Row[];
+  rows: Row[];
   status: ImportRowStatus[];
   institutions: Map<string, InstitutionInfo>;
-  /** ticker → id do ativo existente */
   existingAssets: Map<string, string>;
   deposits: PlannedDeposit[];
 }
 
-export interface ImportFile {
-  name: string;
-  buffer: Buffer;
+function parseAll(sheets: SheetFile[]) {
+  const rows: Row[] = [];
+  const parseErrors: ImportPreview["parseErrors"] = [];
+  sheets.forEach((s, fi) => {
+    let parsed: ReturnType<typeof parseB3Negociacao>;
+    try {
+      parsed = parseB3Negociacao(s.sheet);
+    } catch (e) {
+      if (e instanceof B3FormatError) throw new ImportError(`${s.name}: ${e.message}`);
+      throw e;
+    }
+    rows.push(...parsed.rows.map((r) => ({ ...r, file: s.name, id: `${fi}:${r.line}` })));
+    parseErrors.push(...parsed.errors.map((e) => ({ ...e, file: s.name })));
+  });
+  return { rows, parseErrors };
 }
 
-async function readRows(file: ImportFile) {
-  let sheet: unknown[][];
-  try {
-    sheet = (await readSheet(file.buffer)) as unknown[][];
-  } catch {
-    throw new ImportError("Não foi possível ler a planilha. Envie o arquivo .xlsx exportado da Área do Investidor da B3.");
-  }
-  try {
-    return parseB3Negociacao(sheet);
-  } catch (e) {
-    if (e instanceof B3FormatError) throw new ImportError(e.message);
-    throw e;
-  }
-}
-
-/** Analisa o arquivo sem gravar nada: o que é novo, já importado, duplicado ou inválido. */
-export async function analyzeB3File(
+/** Relatório "Negociação": analisa sem gravar (novo, já importado, duplicado ou inválido). */
+export async function analyzeNegociacao(
   userId: string,
-  file: ImportFile,
+  sheets: SheetFile[],
   portfolioId: string,
   overrides: ImportOverrides = {},
 ): Promise<Analysis> {
-  const portfolio = await prisma.portfolio.findFirst({ where: { id: portfolioId, userId } });
-  if (!portfolio) throw new ImportError("Selecione a carteira de destino.");
-
-  const { rows, errors: parseErrors } = await readRows(file);
+  const ctx = await loadImportContext(userId, portfolioId);
+  const { rows, parseErrors } = parseAll(sheets);
   if (!rows.length && !parseErrors.length) throw new ImportError("O arquivo não tem negociações.");
 
-  const [accounts, aliases] = await Promise.all([
-    prisma.brokerAccount.findMany({
-      where: { userId, active: true },
-      include: { broker: true },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.brokerAlias.findMany({ where: { userId } }),
-  ]);
-  const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const accountName = (id: string) => {
-    const a = accountById.get(id);
-    return a ? a.nickname || a.broker.name : null;
-  };
-
-  // ---- Corretoras: nome do arquivo → conta do titular
-  const institutions = new Map<string, InstitutionInfo>();
-  const brokerAgg = new Map<string, { raw: Set<string>; rows: number }>();
-  for (const r of rows) {
-    if (!institutions.has(r.instKey)) institutions.set(r.instKey, institutionInfo(r.institution));
-    const agg = brokerAgg.get(r.instKey) ?? { raw: new Set<string>(), rows: 0 };
-    agg.raw.add(r.institution);
-    agg.rows++;
-    brokerAgg.set(r.instKey, agg);
-  }
-  const brokers: ImportPreviewBroker[] = [...brokerAgg].map(([key, agg]) => {
-    const info = institutions.get(key)!;
-    const override = overrides.accounts?.[key];
-    let accountId: string = NEW;
-    let matchedBy: ImportPreviewBroker["matchedBy"] = "new";
-    if (override && (override === NEW || accountById.has(override))) {
-      accountId = override;
-      matchedBy = "override";
-    } else {
-      const alias = aliases.find((a) => a.alias === key && accountById.has(a.brokerAccountId));
-      const byName = accounts.find((a) => a.broker.name.toLowerCase() === info.name.toLowerCase());
-      if (alias) [accountId, matchedBy] = [alias.brokerAccountId, "alias"];
-      else if (byName) [accountId, matchedBy] = [byName.id, "name"];
-    }
-    return { key, name: info.name, rawNames: [...agg.raw], rows: agg.rows, accountId, matchedBy };
-  });
-  const accountOf = new Map(brokers.map((b) => [b.key, b.accountId === NEW ? vAccount(b.key) : b.accountId]));
-
-  // ---- Ativos: código normalizado, sem duplicar
+  const { brokers, institutions, accountOf } = resolveBrokers(rows, ctx, overrides);
   const tickers = [...new Set(rows.map((r) => r.ticker))];
-  const existing = await prisma.asset.findMany({ where: { userId, ticker: { in: tickers } } });
-  const existingAssets = new Map(existing.map((a) => [a.ticker, a.id]));
-  const toLookup = tickers.filter((t) => !existingAssets.has(t) && !overrides.assets?.[t]);
-  const lookups = new Map(
-    await mapLimit(toLookup, 4, async (t) => [t, await lookupB3Ticker(t)] as const),
-  );
-  const assetOf = (ticker: string) => existingAssets.get(ticker) ?? vAsset(ticker);
+  const assetsInfo = await resolveAssets(userId, tickers, overrides);
+  const { assetOf } = assetsInfo;
 
   // ---- Situação de cada linha
   const status: ImportRowStatus[] = rows.map(() => "new");
   const messages: (string | undefined)[] = rows.map(() => undefined);
-
-  const already = await prisma.transaction.findMany({
-    where: { portfolioId, importKey: { in: rows.map((r) => r.importKey) } },
-    select: { importKey: true },
-  });
-  const alreadyKeys = new Set(already.map((t) => t.importKey));
+  const alreadyKeys = await existingImportKeys(portfolioId, rows.map((r) => r.importKey));
 
   const realAccountIds = [...new Set([...accountOf.values()].filter((id) => !id.startsWith("new:")))];
   const existingTxs = await prisma.transaction.findMany({
@@ -159,12 +95,19 @@ export async function analyzeB3File(
     manual.set(k, (manual.get(k) ?? 0) + 1);
   }
 
+  const inUpload = new Set<string>();
   rows.forEach((r, i) => {
     if (alreadyKeys.has(r.importKey)) {
       status[i] = "imported";
       messages[i] = "Já importada anteriormente nesta carteira";
       return;
     }
+    if (inUpload.has(r.importKey)) {
+      status[i] = "duplicate";
+      messages[i] = "Linha repetida em outro arquivo enviado";
+      return;
+    }
+    inUpload.add(r.importKey);
     const k = sig(accountOf.get(r.instKey)!, assetOf(r.ticker), r.type, r.date, r.quantity, r.price);
     const n = manual.get(k) ?? 0;
     if (n > 0) {
@@ -200,7 +143,7 @@ export async function analyzeB3File(
     const r = rows[ref];
     const b = brokers.find((x) => x.key === r.instKey)!;
     status[ref] = "error";
-    messages[ref] = `Venda de ${fmtQty(Number(r.quantity))} maior que o disponível na ${accountName(b.accountId) ?? b.name} em ${brDate(r.date)}: ${fmtQty(available.toNumber())}`;
+    messages[ref] = `Venda de ${fmtQty(Number(r.quantity))} maior que o disponível na ${ctx.accountName(b.accountId) ?? b.name} em ${brDate(r.date)}: ${fmtQty(available.toNumber())}`;
   }
 
   // ---- Aportes automáticos (somente onde o saldo ficaria negativo)
@@ -209,48 +152,43 @@ export async function analyzeB3File(
 
   // ---- Resumo dos ativos
   const assets: ImportPreviewAsset[] = tickers.map((ticker) => {
-    const own = existing.find((a) => a.ticker === ticker);
     const mine = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.ticker === ticker);
     const net = mine
       .filter(({ i }) => status[i] === "new")
       .reduce((acc, { r }) => (r.type === "BUY" ? acc.add(r.quantity) : acc.sub(r.quantity)), D(0));
-    const ov = overrides.assets?.[ticker];
-    const look = lookups.get(ticker);
     return {
       ticker,
       rawCodes: [...new Set(mine.map(({ r }) => r.rawCode))],
       rows: mine.length,
-      exists: !!own,
-      name: own?.name ?? ov?.name ?? look?.name ?? ticker,
-      assetClass: own?.assetClass ?? ov?.assetClass ?? guessAssetClass(ticker, look),
+      ...assetsInfo.describe(ticker),
       netQuantity: net.toNumber(),
+      incomeTotal: 0,
     };
   });
 
-  const count = (s: ImportRowStatus) => status.filter((x) => x === s).length;
+  const counts = emptyCounts();
+  counts.total = rows.length;
+  counts.buys = rows.filter((r) => r.type === "BUY").length;
+  counts.sells = rows.filter((r) => r.type === "SELL").length;
+  status.forEach((s) => counts[s]++);
+  counts.parseErrors = parseErrors.length;
   const dates = rows.map((r) => r.date).sort();
-  const sum = (t: "BUY" | "SELL") =>
-    rows.reduce((acc, r) => (r.type === t ? acc.add(r.value) : acc), D(0)).toNumber();
+  const sum = (t: "BUY" | "SELL") => rows.reduce((acc, r) => (r.type === t ? acc.add(r.value) : acc), D(0)).toNumber();
 
   const preview: ImportPreview = {
-    fileName: file.name,
+    kind: "negociacao",
+    fileNames: sheets.map((s) => s.name),
     portfolioId,
     period: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
-    counts: {
-      total: rows.length,
-      buys: rows.filter((r) => r.type === "BUY").length,
-      sells: rows.filter((r) => r.type === "SELL").length,
-      new: count("new"),
-      imported: count("imported"),
-      duplicate: count("duplicate"),
-      error: count("error"),
-      parseErrors: parseErrors.length,
-    },
+    counts,
     totalValue: { buys: sum("BUY"), sells: sum("SELL") },
+    incomeByType: { DIVIDEND: 0, JCP: 0, FII_INCOME: 0 },
     brokers,
     assets: assets.sort((a, b) => Number(a.exists) - Number(b.exists) || a.ticker.localeCompare(b.ticker)),
     rows: rows
       .map((r, i) => ({
+        id: r.id,
+        file: r.file,
         line: r.line,
         date: r.date,
         type: r.type,
@@ -264,86 +202,44 @@ export async function analyzeB3File(
         status: status[i],
         message: messages[i],
       }))
-      .sort((a, b) => b.date.localeCompare(a.date) || a.line - b.line),
+      .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id)),
     parseErrors,
     deposits: deposits.map((d) => ({ brokerKey: keyOfAccount.get(d.brokerAccountId)!, date: d.date, amount: Number(d.amount) })),
-    accounts: accounts.map((a) => ({ id: a.id, name: a.nickname || a.broker.name, brokerName: a.broker.name })),
+    accounts: ctx.accountsForSelect,
   };
 
-  return { preview, rows, status, institutions, existingAssets, deposits };
+  return { preview, rows, status, institutions, existingAssets: assetsInfo.existingAssets, deposits };
 }
 
-/** Grava a importação (tudo ou nada). */
-export async function commitB3Import(
+/** Grava a importação de negociações (tudo ou nada). */
+export async function commitNegociacao(
   userId: string,
-  file: ImportFile,
+  sheets: SheetFile[],
   portfolioId: string,
   overrides: ImportOverrides = {},
 ): Promise<ImportResult> {
-  const a = await analyzeB3File(userId, file, portfolioId, overrides);
+  const a = await analyzeNegociacao(userId, sheets, portfolioId, overrides);
   const newIdx = a.status.flatMap((s, i) => (s === "new" ? [i] : []));
   if (!newIdx.length) throw new ImportError("Nenhuma operação nova para importar: todas já estão na carteira ou têm erro.");
 
   return prisma.$transaction(
     async (tx) => {
-      // 1) contas nas corretoras (cria as que faltam) + memoriza o nome do arquivo → conta
-      const accountMap = new Map<string, string>();
-      let accountsCreated = 0;
-      for (const b of a.preview.brokers) {
-        let realId = b.accountId;
-        if (realId === NEW) {
-          const info = a.institutions.get(b.key)!;
-          let broker = await tx.broker.findFirst({
-            where: info.known ? { name: info.name, userId: null } : { name: info.name, OR: [{ userId: null }, { userId }] },
-          });
-          broker ??= await tx.broker.create({ data: { name: info.name, country: "BR", userId: info.known ? null : userId } });
-          const acc = await tx.brokerAccount.create({ data: { userId, brokerId: broker.id } });
-          realId = acc.id;
-          accountsCreated++;
-        }
-        accountMap.set(vAccount(b.key), realId);
-        accountMap.set(realId, realId);
-        accountMap.set(b.key, realId);
-        await tx.brokerAlias.upsert({
-          where: { userId_alias: { userId, alias: b.key } },
-          create: { userId, alias: b.key, brokerAccountId: realId },
-          update: { brokerAccountId: realId },
-        });
-      }
+      const neededKeys = new Set(newIdx.map((i) => a.rows[i].instKey));
+      const { accountMap, accountsCreated } = await persistAccounts(tx, userId, a.preview.brokers, a.institutions, neededKeys);
+      const { assetMap, createdAssetIds } = await persistAssets(
+        tx,
+        userId,
+        a.preview.assets,
+        a.existingAssets,
+        new Set(newIdx.map((i) => a.rows[i].ticker)),
+      );
 
-      // 2) ativos novos: um por código normalizado (KLBN4F e KLBN4 → KLBN4)
-      const assetMap = new Map(a.existingAssets);
-      const createdAssetIds: string[] = [];
-      const neededTickers = new Set(newIdx.map((i) => a.rows[i].ticker));
-      for (const asset of a.preview.assets) {
-        if (assetMap.has(asset.ticker) || !neededTickers.has(asset.ticker)) continue;
-        const cls: AssetClass = ASSET_CLASSES.includes(asset.assetClass) ? asset.assetClass : "STOCK_BR";
-        const found = await tx.asset.findUnique({ where: { userId_ticker: { userId, ticker: asset.ticker } } });
-        if (found) {
-          assetMap.set(asset.ticker, found.id);
-          continue;
-        }
-        const created = await tx.asset.create({
-          data: {
-            userId,
-            ticker: asset.ticker,
-            name: asset.name.slice(0, 120) || asset.ticker,
-            assetClass: cls,
-            currency: DEFAULT_CURRENCY[cls],
-            quoteSource: DEFAULT_SOURCE[cls],
-          },
-        });
-        assetMap.set(asset.ticker, created.id);
-        createdAssetIds.push(created.id);
-      }
-
-      // 3) lote + operações (ordem cronológica, compras antes de vendas no mesmo dia)
       const batch = await tx.importBatch.create({
         data: {
           userId,
           portfolioId,
           source: B3_SOURCE,
-          fileName: file.name.slice(0, 200),
+          fileName: joinFileNames(a.preview.fileNames),
           rowsInFile: a.rows.length,
           imported: 0,
           skipped: 0,
@@ -352,6 +248,7 @@ export async function commitB3Import(
         },
       });
 
+      // ordem cronológica, compras antes de vendas no mesmo dia
       const ordered = [...newIdx].sort((x, y) => {
         const rx = a.rows[x];
         const ry = a.rows[y];
@@ -380,7 +277,7 @@ export async function commitB3Import(
         skipDuplicates: true,
       });
 
-      // 4) aportes automáticos (antes das compras do dia)
+      // aportes automáticos (antes das compras do dia)
       const { count: depositsCreated } = await tx.transaction.createMany({
         data: a.deposits.map((d) => ({
           portfolioId,
@@ -398,33 +295,16 @@ export async function commitB3Import(
 
       const skipped = a.rows.length - imported;
       await tx.importBatch.update({ where: { id: batch.id }, data: { imported, skipped, depositsCreated } });
-
-      return { batchId: batch.id, imported, skipped, depositsCreated, assetsCreated: createdAssetIds.length, accountsCreated };
+      return {
+        kind: "negociacao" as const,
+        batchId: batch.id,
+        imported,
+        skipped,
+        depositsCreated,
+        assetsCreated: createdAssetIds.length,
+        accountsCreated,
+      };
     },
     { timeout: 60_000, maxWait: 10_000 },
   );
-}
-
-/** Desfaz uma importação: remove as operações e aportes do lote e os ativos que ela criou (se ficarem sem operações). */
-export async function undoImportBatch(userId: string, batchId: string) {
-  const batch = await prisma.importBatch.findFirst({ where: { id: batchId, userId } });
-  if (!batch) throw new ImportError("Importação não encontrada.");
-  const assetIds = Array.isArray(batch.createdAssetIds) ? (batch.createdAssetIds as string[]) : [];
-  return prisma.$transaction(async (tx) => {
-    const { count } = await tx.transaction.deleteMany({ where: { importBatchId: batch.id } });
-    const { count: assetsRemoved } = await tx.asset.deleteMany({
-      where: { id: { in: assetIds }, userId, transactions: { none: {} } },
-    });
-    await tx.importBatch.delete({ where: { id: batch.id } });
-    return { removed: count, assetsRemoved };
-  });
-}
-
-export async function listImportBatches(userId: string) {
-  return prisma.importBatch.findMany({
-    where: { userId },
-    include: { portfolio: { select: { name: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-  });
 }

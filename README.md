@@ -10,6 +10,7 @@ Sistema web para controle de carteiras de investimento: ações, FIIs, ETFs, BDR
 - **Preço médio ponderado** (padrão Receita Federal): taxas entram no custo, vendas não alteram o PM, e o PM reinicia quando a posição zera. Lucro realizado é apurado.
 - **Saldo para investir** por corretora e moeda (R$ e US$).
 - **Importação da B3** (Operações → Importar da B3): lê o relatório "Negociação" da Área do Investidor (.xlsx), une códigos fracionários ao lote (KLBN4F → KLBN4), reconhece variações do nome da corretora, cadastra só os ativos que faltam e nunca importa a mesma linha duas vezes. Antes de gravar, mostra o que é novo, já importado, possível duplicata ou erro (venda acima da posição). Cria aportes só onde o saldo ficaria negativo, e cada importação pode ser desfeita.
+- **Proventos da B3**: na mesma tela, o relatório "Proventos Recebidos" (vários arquivos de uma vez) vira Dividendos, JCP e Rendimentos de FII pelo valor líquido. O tipo de relatório é detectado sozinho. Amortizações e afins são mostrados, mas não importados, e a quantidade da B3 é conferida com a posição da carteira.
 - **Cotações automáticas**: Yahoo Finance (B3, EUA e cripto), brapi.dev (opcional), CoinGecko, AwesomeAPI (câmbio) e Banco Central/SGS (CDI, SELIC, IPCA). Cache de 15 minutos; falha de um provedor nunca derruba a tela.
 - **Renda fixa marcada na curva**: prefixado, % do CDI/SELIC e IPCA+.
 - **Dashboard**: patrimônio, rentabilidade, proventos de 12 meses, evolução patrimonial (reconstruída com histórico mensal), alocação por classe e por corretora, destaques do dia.

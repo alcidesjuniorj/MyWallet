@@ -2,21 +2,36 @@ import type { AssetClass } from "@prisma/client";
 
 /** Tipos compartilhados entre a análise (servidor) e a tela de importação (cliente). */
 
-export type ImportRowStatus = "new" | "imported" | "duplicate" | "error";
+export type ImportKind = "negociacao" | "proventos";
+
+export type ImportRowStatus = "new" | "imported" | "duplicate" | "error" | "unsupported";
+
+export type IncomeTxType = "DIVIDEND" | "JCP" | "FII_INCOME";
 
 export interface ImportPreviewRow {
+  /** identificador único na prévia (arquivo + linha) */
+  id: string;
+  file: string;
   line: number;
   date: string;
-  type: "BUY" | "SELL";
   rawCode: string;
   ticker: string;
   fractional: boolean;
   instKey: string;
   quantity: number;
+  /** preço (negociação) ou preço unitário do provento */
   price: number;
+  /** valor da negociação ou valor líquido do provento */
   value: number;
   status: ImportRowStatus;
   message?: string;
+  /** negociação */
+  type?: "BUY" | "SELL";
+  /** proventos: evento como veio no arquivo e tipo de lançamento */
+  event?: string;
+  incomeType?: IncomeTxType | null;
+  /** aviso informativo (ex.: quantidade diferente da posição) */
+  warning?: string;
 }
 
 export interface ImportPreviewBroker {
@@ -39,8 +54,10 @@ export interface ImportPreviewAsset {
   exists: boolean;
   name: string;
   assetClass: AssetClass;
-  /** quantidade líquida importada (compras - vendas válidas) */
+  /** negociação: quantidade líquida importada (compras - vendas válidas) */
   netQuantity: number;
+  /** proventos: valor líquido a importar */
+  incomeTotal: number;
 }
 
 export interface ImportPreviewDeposit {
@@ -50,15 +67,18 @@ export interface ImportPreviewDeposit {
 }
 
 export interface ImportPreview {
-  fileName: string;
+  kind: ImportKind;
+  fileNames: string[];
   portfolioId: string;
   period: { from: string; to: string } | null;
   counts: Record<ImportRowStatus, number> & { total: number; buys: number; sells: number; parseErrors: number };
   totalValue: { buys: number; sells: number };
+  /** proventos: valor líquido das linhas novas, por tipo */
+  incomeByType: Record<IncomeTxType, number>;
   brokers: ImportPreviewBroker[];
   assets: ImportPreviewAsset[];
   rows: ImportPreviewRow[];
-  parseErrors: { line: number; message: string }[];
+  parseErrors: { file: string; line: number; message: string }[];
   deposits: ImportPreviewDeposit[];
   accounts: { id: string; name: string; brokerName: string }[];
 }
@@ -71,6 +91,7 @@ export interface ImportOverrides {
 }
 
 export interface ImportResult {
+  kind: ImportKind;
   batchId: string;
   imported: number;
   skipped: number;
