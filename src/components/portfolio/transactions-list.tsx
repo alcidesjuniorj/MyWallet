@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, Banknote, Gift, Pencil, Scissors, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { TransactionType } from "@prisma/client";
+import { Sensitive } from "@/components/privacy/privacy";
 import { TX_GROUP, TX_LABEL, type TxGroup } from "@/lib/constants";
 import { date, money, price, quantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -143,19 +144,30 @@ export function TransactionsList({ items, showPortfolio = false }: { items: TxIt
                   <p className="truncate text-xs text-muted-foreground">
                     {date(t.date)} · {t.broker}
                     {showPortfolio && ` · ${t.portfolio}`}
-                    {detail && <span className="hidden sm:inline"> · {detail}</span>}
+                    {detail && (
+                      <span className="hidden sm:inline">
+                        {" · "}
+                        <Sensitive>{detail}</Sensitive>
+                      </span>
+                    )}
                   </p>
                 </div>
                 <div className="text-right">
                   {v !== null ? (
                     <p className={cn("num text-sm font-semibold", v > 0 ? "text-positive" : "text-foreground")}>
-                      {v > 0 ? "+" : ""}
-                      {money(v, t.currency)}
+                      <Sensitive>
+                        {v > 0 ? "+" : ""}
+                        {money(v, t.currency)}
+                      </Sensitive>
                     </p>
                   ) : (
                     <p className="text-xs text-muted-foreground">evento</p>
                   )}
-                  {detail && <p className="num text-[11px] text-muted-foreground sm:hidden">{detail}</p>}
+                  {detail && (
+                    <p className="num text-[11px] text-muted-foreground sm:hidden">
+                      <Sensitive>{detail}</Sensitive>
+                    </p>
+                  )}
                 </div>
                 <div className="flex shrink-0 gap-0.5 sm:opacity-0 sm:transition sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                   <Link href={`/operacoes/${t.id}/editar`} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Editar">

@@ -4,6 +4,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { EvolutionChart } from "@/components/charts/evolution-chart";
 import { IncomeBars } from "@/components/charts/income-bars";
 import { PositionsTable } from "@/components/portfolio/positions-table";
+import { Sensitive } from "@/components/privacy/privacy";
 import { QuoteRefresher } from "@/components/portfolio/quote-refresher";
 import { BrokerAllocationCard, CashCard, ClassAllocationCard, MoversCard, Onboarding } from "@/components/portfolio/sections";
 import { StatCards } from "@/components/portfolio/stat-cards";
@@ -57,8 +58,8 @@ export default async function DashboardPage() {
           <StatCards totals={view.totals} />
 
           <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader title="Evolução patrimonial" description="Últimos 24 meses" />
+            <Card className="lg:col-span-2" privacyId="evolucao">
+              <CardHeader title="Evolução patrimonial" description="Últimos 24 meses" privacy />
               <CardBody>
                 <EvolutionChart rows={view.evolution} height={340} />
               </CardBody>
@@ -67,8 +68,16 @@ export default async function DashboardPage() {
           </div>
 
           <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader title="Proventos recebidos" description={`Últimos 12 meses · ${money(view.totals.income12m)}`} />
+            <Card className="lg:col-span-2" privacyId="proventos">
+              <CardHeader
+                title="Proventos recebidos"
+                description={
+                  <>
+                    Últimos 12 meses · <Sensitive>{money(view.totals.income12m)}</Sensitive>
+                  </>
+                }
+                privacy
+              />
               <CardBody>
                 <IncomeBars rows={view.incomeMonthly} />
               </CardBody>
@@ -76,17 +85,18 @@ export default async function DashboardPage() {
             <BrokerAllocationCard view={view} brokerOrder={accounts.map((a) => a.id)} />
           </div>
 
-          <Card>
-            <CardHeader title="Posições consolidadas" description="Clique em um ativo para ver a posição por corretora" />
+          <Card privacyId="posicoes">
+            <CardHeader title="Posições consolidadas" description="Clique em um ativo para ver a posição por corretora" privacy />
             <div className="pt-3">
               <PositionsTable rows={view.positions} />
             </div>
           </Card>
 
           <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
+            <Card className="lg:col-span-2" privacyId="operacoes">
               <CardHeader
                 title="Últimas operações"
+                privacy
                 action={
                   <Link href="/operacoes" className="flex items-center text-xs font-medium text-primary hover:underline">
                     Ver todas <ChevronRight className="h-3.5 w-3.5" />

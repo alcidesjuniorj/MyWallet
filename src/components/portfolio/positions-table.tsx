@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ChevronDown, Plus } from "lucide-react";
 import type { AssetClass } from "@prisma/client";
+import { Sensitive } from "@/components/privacy/privacy";
 import { AssetAvatar, ClassBadge, Delta } from "@/components/ui/misc";
 import { ASSET_CLASS_COLOR, ASSET_CLASS_LABEL } from "@/lib/constants";
 import { money, percent, price, quantity } from "@/lib/format";
@@ -98,16 +99,24 @@ export function PositionsTable({ rows, portfolioId }: { rows: PositionRow[]; por
                       </div>
                     </div>
                   </td>
-                  <td className="num px-3 text-right">{quantity(r.quantity)}</td>
-                  <td className="num px-3 text-right">{price(r.avgPrice, r.currency)}</td>
+                  <td className="num px-3 text-right">
+                    <Sensitive>{quantity(r.quantity)}</Sensitive>
+                  </td>
+                  <td className="num px-3 text-right">
+                    <Sensitive>{price(r.avgPrice, r.currency)}</Sensitive>
+                  </td>
                   <td className="px-3 text-right">
                     <p className={cn("num", !r.hasQuote && "text-muted-foreground")} title={r.hasQuote ? undefined : "Sem cotação — usando preço médio"}>
-                      {price(r.price, r.currency)}
+                      {r.assetClass === "FIXED_INCOME" ? <Sensitive>{price(r.price, r.currency)}</Sensitive> : price(r.price, r.currency)}
                     </p>
                     {r.changePercent !== null && <Delta value={r.changePercent} className="text-[11px]" icon={false} />}
                   </td>
-                  <td className="num px-3 text-right font-medium">{money(r.marketValueBase)}</td>
-                  <td className="num hidden px-3 text-right text-muted-foreground xl:table-cell">{money(r.incomeBase)}</td>
+                  <td className="num px-3 text-right font-medium">
+                    <Sensitive>{money(r.marketValueBase)}</Sensitive>
+                  </td>
+                  <td className="num hidden px-3 text-right text-muted-foreground xl:table-cell">
+                    <Sensitive>{money(r.incomeBase)}</Sensitive>
+                  </td>
                   <td className="pr-5 pl-3 text-right lg:pr-3">
                     <Delta value={r.returnPct} className="justify-end" />
                     <p className="text-[11px]">
@@ -138,7 +147,9 @@ export function PositionsTable({ rows, portfolioId }: { rows: PositionRow[]; por
               <td className="py-3 pl-5" colSpan={4}>
                 Total {cls !== "ALL" && `· ${ASSET_CLASS_LABEL[cls]}`}
               </td>
-              <td className="num px-3 text-right">{money(total)}</td>
+              <td className="num px-3 text-right">
+                <Sensitive>{money(total)}</Sensitive>
+              </td>
               <td colSpan={3} />
             </tr>
           </tfoot>
@@ -157,21 +168,28 @@ export function PositionsTable({ rows, portfolioId }: { rows: PositionRow[]; por
                   {r.warnings.length > 0 && <AlertTriangle className="h-3.5 w-3.5 text-warning" />}
                 </p>
                 <p className="num text-xs text-muted-foreground">
-                  {quantity(r.quantity)} × {price(r.avgPrice, r.currency)}
+                  <Sensitive>
+                    {quantity(r.quantity)} × {price(r.avgPrice, r.currency)}
+                  </Sensitive>
                 </p>
               </div>
               <div className="text-right">
-                <p className="num font-semibold">{money(r.marketValueBase)}</p>
+                <p className="num font-semibold">
+                  <Sensitive>{money(r.marketValueBase)}</Sensitive>
+                </p>
                 <Delta value={r.returnPct} className="text-xs" />
               </div>
             </button>
             {open === r.assetId && (
               <div className="space-y-3 bg-muted/30 px-4 py-3 text-sm">
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <Info label="Cotação" value={price(r.price, r.currency)} />
+                  <Info
+                    label="Cotação"
+                    value={r.assetClass === "FIXED_INCOME" ? <Sensitive>{price(r.price, r.currency)}</Sensitive> : price(r.price, r.currency)}
+                  />
                   <Info label="% Carteira" value={percent(r.weight, { digits: 1 })} />
-                  <Info label="Custo" value={money(r.costBase)} />
-                  <Info label="Proventos" value={money(r.incomeBase)} />
+                  <Info label="Custo" value={<Sensitive>{money(r.costBase)}</Sensitive>} />
+                  <Info label="Proventos" value={<Sensitive>{money(r.incomeBase)}</Sensitive>} />
                 </div>
                 <ClassBadge assetClass={r.assetClass} />
                 <BrokerBreakdown r={r} newOpHref={newOp(r.assetId)} />
@@ -181,7 +199,9 @@ export function PositionsTable({ rows, portfolioId }: { rows: PositionRow[]; por
         ))}
         <li className="flex justify-between px-4 py-3 text-sm font-semibold">
           <span>Total</span>
-          <span className="num">{money(total)}</span>
+          <span className="num">
+            <Sensitive>{money(total)}</Sensitive>
+          </span>
         </li>
       </ul>
     </div>
@@ -204,7 +224,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-lg bg-card px-2.5 py-1.5">
       <p className="text-muted-foreground">{label}</p>
@@ -221,7 +241,9 @@ function BrokerBreakdown({ r, newOpHref }: { r: PositionRow; newOpHref: string }
           <div key={b.brokerAccountId} className="rounded-lg border bg-card px-3 py-1.5 text-xs">
             <span className="font-medium">{b.name}</span>
             <span className="num ml-2 text-muted-foreground">
-              {quantity(b.quantity)} @ {price(b.avgPrice, r.currency)}
+              <Sensitive>
+                {quantity(b.quantity)} @ {price(b.avgPrice, r.currency)}
+              </Sensitive>
             </span>
           </div>
         ))}

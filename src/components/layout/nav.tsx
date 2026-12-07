@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowLeftRight, Building2, Coins, LayoutDashboard, LogOut, Plus, Settings, Wallet } from "lucide-react";
 import { logoutAction } from "@/server/actions/auth";
 import { cn } from "@/lib/utils";
+import { PrivacyToggleAll } from "@/components/privacy/privacy";
 import { ThemeToggle } from "./theme-toggle";
 import { Logo } from "./logo";
 
@@ -52,6 +53,7 @@ export function Sidebar({ user }: { user: { name: string; email: string } }) {
         })}
       </nav>
       <div className="space-y-3 border-t px-1 pt-4">
+        <PrivacyToggleAll variant="row" className="-my-1" />
         <ThemeToggle />
         <div className="flex items-center gap-3 px-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
@@ -77,6 +79,7 @@ export function MobileTopbar() {
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/80 px-4 backdrop-blur-lg lg:hidden pt-[env(safe-area-inset-top)]">
       <Logo />
       <div className="flex items-center gap-1">
+        <PrivacyToggleAll />
         <ThemeToggle compact />
         <Link href="/configuracoes" className="rounded-xl p-2 text-muted-foreground hover:bg-muted" aria-label="Configurações">
           <Settings className="h-5 w-5" />

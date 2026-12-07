@@ -1,6 +1,7 @@
 "use client";
 
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useHidden } from "@/components/privacy/privacy";
 import { money, monthLabel } from "@/lib/format";
 import { LegendRow, TooltipCard } from "./chart-tooltip";
 
@@ -14,6 +15,7 @@ const MV = "var(--series-1)";
 const INV = "var(--series-other)";
 
 export function EvolutionChart({ rows, height = 260 }: { rows: EvolutionPoint[]; height?: number }) {
+  const hidden = useHidden();
   const data = rows.map((r) => ({ ...r, label: monthLabel(r.month) }));
   return (
     <div className="space-y-3">
@@ -34,7 +36,7 @@ export function EvolutionChart({ rows, height = 260 }: { rows: EvolutionPoint[];
             </defs>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: "var(--chart-axis)", strokeOpacity: 0.5 }} interval="preserveStartEnd" minTickGap={16} />
-            <YAxis tickLine={false} axisLine={false} width={68} tickFormatter={(v) => money(v, "BRL", { compact: true })} domain={["auto", "auto"]} />
+            <YAxis tickLine={false} axisLine={false} width={68} tickFormatter={(v) => (hidden ? "•••" : money(v, "BRL", { compact: true }))} domain={["auto", "auto"]} />
             <Tooltip
               cursor={{ stroke: "var(--chart-axis)", strokeDasharray: "3 3" }}
               content={({ active, payload }) => {

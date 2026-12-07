@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Sensitive } from "@/components/privacy/privacy";
 import { money, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { TooltipCard } from "./chart-tooltip";
@@ -55,7 +56,9 @@ export function AllocationDonut({ data, centerLabel = "Total" }: { data: DonutSl
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="text-[11px] text-muted-foreground">{focus ? focus.label : centerLabel}</span>
-          <span className="num text-sm font-semibold">{focus ? percent(focus.weight, { digits: 1 }) : money(total, "BRL", { compact: true })}</span>
+          <span className="num text-sm font-semibold">
+            {focus ? percent(focus.weight, { digits: 1 }) : <Sensitive>{money(total, "BRL", { compact: true })}</Sensitive>}
+          </span>
         </div>
       </div>
 
@@ -75,7 +78,9 @@ export function AllocationDonut({ data, centerLabel = "Total" }: { data: DonutSl
               </span>
             )}
             <span className="num w-14 text-right text-xs text-muted-foreground">{percent(d.weight, { digits: 1 })}</span>
-            <span className="num w-24 text-right font-medium">{money(d.value, "BRL", { compact: d.value >= 1e6 })}</span>
+            <span className="num w-24 text-right font-medium">
+              <Sensitive>{money(d.value, "BRL", { compact: d.value >= 1e6 })}</Sensitive>
+            </span>
           </li>
         ))}
       </ul>

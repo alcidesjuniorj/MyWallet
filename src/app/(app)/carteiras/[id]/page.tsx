@@ -8,6 +8,7 @@ import { IncomeBars } from "@/components/charts/income-bars";
 import { PortfolioFormButton, type PortfolioFormValue } from "@/components/portfolio/portfolio-form";
 import { PositionsTable } from "@/components/portfolio/positions-table";
 import { QuoteRefresher } from "@/components/portfolio/quote-refresher";
+import { Sensitive } from "@/components/privacy/privacy";
 import { BrokerAllocationCard, CashCard, ClassAllocationCard } from "@/components/portfolio/sections";
 import { StatCards } from "@/components/portfolio/stat-cards";
 import { TransactionsList } from "@/components/portfolio/transactions-list";
@@ -124,15 +125,15 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
 
           {tab === "posicao" && (
             <>
-              <Card>
-                <CardHeader title="Ativos em carteira" description={`${view.positions.length} posição(ões) abertas`} />
+              <Card privacyId="posicoes">
+                <CardHeader title="Ativos em carteira" description={`${view.positions.length} posição(ões) abertas`} privacy />
                 <div className="pt-3">
                   {view.positions.length ? <PositionsTable rows={view.positions} portfolioId={id} /> : <p className="px-5 pb-8 text-sm text-muted-foreground">Nenhuma posição aberta.</p>}
                 </div>
               </Card>
               {view.closedPositions.length > 0 && (
-                <Card>
-                  <CardHeader title="Posições encerradas" description="Lucro realizado e proventos de ativos já vendidos" />
+                <Card privacyId="encerradas">
+                  <CardHeader title="Posições encerradas" description="Lucro realizado e proventos de ativos já vendidos" privacy />
                   <CardBody>
                     <ul className="divide-y">
                       {view.closedPositions.map((p) => (
@@ -151,8 +152,8 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
           )}
 
           {tab === "operacoes" && (
-            <Card>
-              <CardHeader title="Extrato de operações" description={`${txs.length} lançamento(s)`} />
+            <Card privacyId="operacoes">
+              <CardHeader title="Extrato de operações" description={`${txs.length} lançamento(s)`} privacy />
               <div className="pt-3">
                 <TransactionsList items={txs} />
               </div>
@@ -161,14 +162,22 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
 
           {tab === "proventos" && (
             <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
-              <Card className="lg:col-span-2">
-                <CardHeader title="Proventos por mês" description={`Últimos 12 meses · ${money(view.totals.income12m)}`} />
+              <Card className="lg:col-span-2" privacyId="proventos">
+                <CardHeader
+                  title="Proventos por mês"
+                  description={
+                    <>
+                      Últimos 12 meses · <Sensitive>{money(view.totals.income12m)}</Sensitive>
+                    </>
+                  }
+                  privacy
+                />
                 <CardBody>
                   <IncomeBars rows={view.incomeMonthly} height={280} />
                 </CardBody>
               </Card>
-              <Card>
-                <CardHeader title="Por ativo" description="Total recebido (líquido)" />
+              <Card privacyId="proventos-ativo">
+                <CardHeader title="Por ativo" description="Total recebido (líquido)" privacy />
                 <CardBody className="pt-3">
                   <ul className="space-y-1">
                     {[...view.positions, ...view.closedPositions]
@@ -181,18 +190,24 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
                             <p className="text-sm font-medium">{p.ticker}</p>
                             {p.costBase > 0 && <p className="text-[11px] text-muted-foreground">YoC {percent((p.incomeBase / p.costBase) * 100)}</p>}
                           </div>
-                          <span className="num text-sm font-semibold">{money(p.incomeBase)}</span>
+                          <span className="num text-sm font-semibold">
+                            <Sensitive>{money(p.incomeBase)}</Sensitive>
+                          </span>
                         </li>
                       ))}
                   </ul>
                   <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
-                    Total histórico: <span className="num font-medium text-foreground">{money(view.totals.income)}</span>
+                    Total histórico:{" "}
+                    <span className="num font-medium text-foreground">
+                      <Sensitive>{money(view.totals.income)}</Sensitive>
+                    </span>
                   </p>
                 </CardBody>
               </Card>
-              <Card className="lg:col-span-3">
+              <Card className="lg:col-span-3" privacyId="operacoes">
                 <CardHeader
                   title="Lançamentos de proventos"
+                  privacy
                   action={
                     <Link href={`/operacoes/importar?carteira=${portfolio.id}`} className={buttonClasses("outline", "sm")}>
                       <Upload className="h-3.5 w-3.5" /> Importar da B3
@@ -209,8 +224,8 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
           {tab === "saldo" && (
             <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
               <CashCard view={view} />
-              <Card className="lg:col-span-2">
-                <CardHeader title="Movimentações de saldo" description="Depósitos e saques" />
+              <Card className="lg:col-span-2" privacyId="operacoes">
+                <CardHeader title="Movimentações de saldo" description="Depósitos e saques" privacy />
                 <div className="pt-3">
                   <TransactionsList items={txs.filter((t) => t.type === "DEPOSIT" || t.type === "WITHDRAW")} />
                 </div>
@@ -225,8 +240,8 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
                 <BrokerAllocationCard view={view} brokerOrder={accounts.map((a) => a.id)} />
               </div>
               {targets && <Rebalance view={view} targets={targets} />}
-              <Card>
-                <CardHeader title="Evolução patrimonial" />
+              <Card privacyId="evolucao">
+                <CardHeader title="Evolução patrimonial" privacy />
                 <CardBody>
                   <EvolutionChart rows={view.evolution} />
                 </CardBody>
@@ -249,8 +264,12 @@ function Rebalance({ view, targets }: { view: Awaited<ReturnType<typeof getPortf
     return { c, current, currentPct: total ? (current / total) * 100 : 0, target, diff: ideal - current };
   });
   return (
-    <Card>
-      <CardHeader title="Rebalanceamento" description="Quanto aportar (ou reduzir) em cada classe para atingir a meta, considerando o saldo disponível" />
+    <Card privacyId="rebalanceamento">
+      <CardHeader
+        title="Rebalanceamento"
+        description="Quanto aportar (ou reduzir) em cada classe para atingir a meta, considerando o saldo disponível"
+        privacy
+      />
       <CardBody>
         <ul className="space-y-3">
           {rows.map((r) => (
@@ -270,7 +289,7 @@ function Rebalance({ view, targets }: { view: Awaited<ReturnType<typeof getPortf
                 <br />
                 <span className={cn("font-medium", r.diff >= 0 ? "text-positive" : "text-negative")}>
                   {r.diff >= 0 ? "Aportar " : "Reduzir "}
-                  {money(Math.abs(r.diff))}
+                  <Sensitive>{money(Math.abs(r.diff))}</Sensitive>
                 </span>
               </span>
             </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Sensitive } from "@/components/privacy/privacy";
 import { money } from "@/lib/format";
 
 export interface TooltipItem {
@@ -19,14 +20,18 @@ export function TooltipCard({ title, items, total }: { title?: string; items: To
               <span className="h-2 w-2 rounded-full" style={{ background: it.color }} />
               {it.label}
             </span>
-            <span className="num font-medium text-foreground">{money(it.value)}</span>
+            <span className="num font-medium text-foreground">
+              <Sensitive>{money(it.value)}</Sensitive>
+            </span>
           </li>
         ))}
       </ul>
       {total !== undefined && items.length > 1 && (
         <div className="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
           <span className="text-muted-foreground">Total</span>
-          <span className="num text-foreground">{money(total)}</span>
+          <span className="num text-foreground">
+            <Sensitive>{money(total)}</Sensitive>
+          </span>
         </div>
       )}
     </div>

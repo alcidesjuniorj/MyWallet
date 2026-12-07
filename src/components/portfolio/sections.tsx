@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Building2, Check, Plus, Wallet } from "lucide-react";
 import type { AssetClass } from "@prisma/client";
 import { AllocationDonut } from "@/components/charts/allocation-donut";
+import { Sensitive } from "@/components/privacy/privacy";
 import { buttonClasses } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AssetAvatar, Delta, EmptyState } from "@/components/ui/misc";
@@ -18,8 +19,8 @@ export function ClassAllocationCard({
   targets?: Partial<Record<AssetClass, number>> | null;
 }) {
   return (
-    <Card>
-      <CardHeader title="Alocação por classe" description={targets ? "Atual x meta" : "Valor de mercado"} />
+    <Card privacyId="alocacao-classe">
+      <CardHeader title="Alocação por classe" description={targets ? "Atual x meta" : "Valor de mercado"} privacy />
       <CardBody>
         {view.byClass.length ? (
           <AllocationDonut
@@ -42,8 +43,8 @@ export function ClassAllocationCard({
 
 export function BrokerAllocationCard({ view, brokerOrder }: { view: PortfolioView; brokerOrder: string[] }) {
   return (
-    <Card>
-      <CardHeader title="Por corretora" description="Posições a valor de mercado" />
+    <Card privacyId="alocacao-corretora">
+      <CardHeader title="Por corretora" description="Posições a valor de mercado" privacy />
       <CardBody>
         {view.byBroker.length ? (
           <AllocationDonut
@@ -62,10 +63,11 @@ export function BrokerAllocationCard({ view, brokerOrder }: { view: PortfolioVie
 
 export function CashCard({ view }: { view: PortfolioView }) {
   return (
-    <Card>
+    <Card privacyId="saldo">
       <CardHeader
         title="Saldo para investir"
         description="Por corretora"
+        privacy
         action={
           <Link href="/operacoes/nova?type=DEPOSIT" className="text-xs font-medium text-primary hover:underline">
             + Depósito
@@ -83,12 +85,12 @@ export function CashCard({ view }: { view: PortfolioView }) {
                   <Building2 className="h-4 w-4" />
                 </span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
-                <span className={cn("num text-sm font-semibold", c.balance < 0 && "text-negative")}>{money(c.balance, c.currency)}</span>
+                <span className={cn("num text-sm font-semibold", c.balance < 0 && "text-negative")}><Sensitive>{money(c.balance, c.currency)}</Sensitive></span>
               </li>
             ))}
             <li className="flex justify-between px-1 pt-1 text-sm">
               <span className="text-muted-foreground">Total (R$)</span>
-              <span className="num font-semibold">{money(view.totals.cash)}</span>
+              <span className="num font-semibold"><Sensitive>{money(view.totals.cash)}</Sensitive></span>
             </li>
           </ul>
         )}

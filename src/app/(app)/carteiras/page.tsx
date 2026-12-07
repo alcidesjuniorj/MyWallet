@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ChevronRight, Wallet } from "lucide-react";
 import { PortfolioFormButton } from "@/components/portfolio/portfolio-form";
+import { BlockPrivacyToggle, PrivacyScope, Sensitive } from "@/components/privacy/privacy";
 import { Card } from "@/components/ui/card";
 import { Delta, EmptyState, PageHeader } from "@/components/ui/misc";
 import { ASSET_CLASS_COLOR } from "@/lib/constants";
@@ -20,14 +21,25 @@ export default async function PortfoliosPage() {
   const grand = views.reduce((s, v) => s + v.totals.equity, 0);
 
   return (
-    <>
+    <PrivacyScope id="carteiras">
       <PageHeader
         title="Carteiras"
-        description={portfolios.length ? `${portfolios.length} carteira(s) · ${money(grand)} em patrimônio` : "Organize seus investimentos por objetivo."}
+        description={
+          portfolios.length ? (
+            <>
+              {portfolios.length} carteira(s) · <Sensitive>{money(grand)}</Sensitive> em patrimônio
+            </>
+          ) : (
+            "Organize seus investimentos por objetivo."
+          )
+        }
         actions={
-          <Suspense>
-            <PortfolioFormButton autoOpen />
-          </Suspense>
+          <>
+            {portfolios.length > 0 && <BlockPrivacyToggle className="m-0 p-2.5" />}
+            <Suspense>
+              <PortfolioFormButton autoOpen />
+            </Suspense>
+          </>
         }
       />
 
@@ -55,7 +67,9 @@ export default async function PortfoliosPage() {
                     </div>
                     <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5" />
                   </div>
-                  <p className="num mt-4 text-2xl font-semibold tracking-tight">{money(v.totals.equity)}</p>
+                  <p className="num mt-4 text-2xl font-semibold tracking-tight">
+                    <Sensitive>{money(v.totals.equity)}</Sensitive>
+                  </p>
                   <div className="mt-1 flex items-center gap-2 text-xs">
                     <Delta value={v.totals.unrealizedPct} />
                     <span className="text-muted-foreground">· {share.toFixed(1)}% do total</span>
@@ -69,15 +83,21 @@ export default async function PortfoliosPage() {
                   <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-3 text-xs">
                     <div>
                       <p className="text-muted-foreground">Investido</p>
-                      <p className="num font-medium">{money(v.totals.invested, "BRL", { compact: true })}</p>
+                      <p className="num font-medium">
+                        <Sensitive mask="•••">{money(v.totals.invested, "BRL", { compact: true })}</Sensitive>
+                      </p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Proventos</p>
-                      <p className="num font-medium">{money(v.totals.income, "BRL", { compact: true })}</p>
+                      <p className="num font-medium">
+                        <Sensitive mask="•••">{money(v.totals.income, "BRL", { compact: true })}</Sensitive>
+                      </p>
                     </div>
                     <div>
                       <p className="text-muted-foreground">Saldo</p>
-                      <p className="num font-medium">{money(v.totals.cash, "BRL", { compact: true })}</p>
+                      <p className="num font-medium">
+                        <Sensitive mask="•••">{money(v.totals.cash, "BRL", { compact: true })}</Sensitive>
+                      </p>
                     </div>
                   </div>
                 </Card>
@@ -86,6 +106,6 @@ export default async function PortfoliosPage() {
           })}
         </div>
       )}
-    </>
+    </PrivacyScope>
   );
 }

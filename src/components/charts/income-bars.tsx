@@ -2,11 +2,13 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { INCOME_SERIES, TX_LABEL } from "@/lib/constants";
+import { useHidden } from "@/components/privacy/privacy";
 import { money, monthLabel } from "@/lib/format";
 import type { IncomeRow } from "@/lib/finance/income";
 import { LegendRow, TooltipCard } from "./chart-tooltip";
 
 export function IncomeBars({ rows, height = 240 }: { rows: IncomeRow[]; height?: number }) {
+  const hidden = useHidden();
   const present = INCOME_SERIES.filter((s) => rows.some((r) => (r[s.type] ?? 0) > 0));
   const series = present.length ? present : INCOME_SERIES.slice(0, 1);
   const data = rows.map((r) => ({ ...r, label: monthLabel(r.month) }));
@@ -23,7 +25,7 @@ export function IncomeBars({ rows, height = 240 }: { rows: IncomeRow[]; height?:
               tickLine={false}
               axisLine={false}
               width={68}
-              tickFormatter={(v) => money(v, "BRL", { compact: true })}
+              tickFormatter={(v) => (hidden ? "•••" : money(v, "BRL", { compact: true }))}
             />
             <Tooltip
               cursor={{ fill: "var(--muted)", opacity: 0.6 }}

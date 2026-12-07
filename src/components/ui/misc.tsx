@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import type { AssetClass } from "@prisma/client";
+import { Sensitive } from "@/components/privacy/privacy";
 import { ASSET_CLASS_COLOR, ASSET_CLASS_LABEL } from "@/lib/constants";
 import { percent, signedMoney, toneOf } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,7 @@ export function Delta({
   return (
     <span className={cn("num inline-flex items-center gap-0.5 font-medium", toneClass[tone], className)}>
       {icon && <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-      {kind === "percent" ? percent(value, { sign: true }) : signedMoney(value, currency)}
+      {kind === "percent" ? percent(value, { sign: true }) : <Sensitive>{signedMoney(value, currency)}</Sensitive>}
     </span>
   );
 }

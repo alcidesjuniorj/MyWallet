@@ -1,19 +1,29 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { BlockPrivacyToggle, PrivacyScope } from "@/components/privacy/privacy";
 import { cn } from "@/lib/utils";
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-2xl border bg-card text-card-foreground shadow-sm shadow-black/[0.02]", className)} {...props} />;
+/** `privacyId` transforma o cartão em um bloco com controle próprio de privacidade dos valores. */
+export function Card({ className, privacyId, children, ...props }: HTMLAttributes<HTMLDivElement> & { privacyId?: string }) {
+  const card = (
+    <div className={cn("rounded-2xl border bg-card text-card-foreground shadow-sm shadow-black/[0.02]", className)} {...props}>
+      {children}
+    </div>
+  );
+  return privacyId ? <PrivacyScope id={privacyId}>{card}</PrivacyScope> : card;
 }
 
 export function CardHeader({
   title,
   description,
   action,
+  privacy = false,
   className,
 }: {
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  /** exibe o botão de ocultar/mostrar valores do bloco (requer `privacyId` no Card) */
+  privacy?: boolean;
   className?: string;
 }) {
   return (
@@ -22,7 +32,12 @@ export function CardHeader({
         <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
         {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       </div>
-      {action}
+      {(action || privacy) && (
+        <div className="flex shrink-0 items-center gap-2">
+          {action}
+          {privacy && <BlockPrivacyToggle />}
+        </div>
+      )}
     </div>
   );
 }
