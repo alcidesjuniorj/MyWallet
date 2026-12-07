@@ -74,8 +74,20 @@ function describe(t: TxItem) {
 }
 
 export function TransactionsList({ items, showPortfolio = false }: { items: TxItem[]; showPortfolio?: boolean }) {
-  const [group, setGroup] = useState<TxGroup | "ALL">("ALL");
+  // conjunto vazio = "Todas"
+  const [groups, setGroups] = useState<Set<TxGroup>>(() => new Set());
   const [q, setQ] = useState("");
+
+  const toggleGroup = (key: TxGroup | "ALL") => {
+    if (key === "ALL") return setGroups(new Set());
+    setGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      // todas as categorias marcadas equivale a "Todas"
+      return next.size === GROUPS.length - 1 ? new Set() : next;
+    });
+  };
   const [pending, start] = useTransition();
   const router = useRouter();
 
@@ -83,10 +95,10 @@ export function TransactionsList({ items, showPortfolio = false }: { items: TxIt
     const term = q.trim().toUpperCase();
     return items.filter(
       (t) =>
-        (group === "ALL" || TX_GROUP[t.type] === group) &&
+        (groups.size === 0 || groups.has(TX_GROUP[t.type])) &&
         (!term || t.ticker?.includes(term) || t.broker.toUpperCase().includes(term) || t.assetName?.toUpperCase().includes(term)),
     );
-  }, [items, group, q]);
+  }, [items, groups, q]);
 
   const remove = (id: string) => {
     if (!confirm("Excluir esta operação? Posição, preço médio e saldo serão recalculados.")) return;
@@ -102,18 +114,23 @@ export function TransactionsList({ items, showPortfolio = false }: { items: TxIt
     <div className={cn(pending && "opacity-60")}>
       <div className="flex flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-center sm:px-5">
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-          {GROUPS.map((g) => (
-            <button
-              key={g.key}
-              onClick={() => setGroup(g.key)}
-              className={cn(
-                "h-8 shrink-0 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors",
-                group === g.key ? "bg-primary-soft text-primary" : "bg-muted hover:bg-accent",
-              )}
-            >
-              {g.label}
-            </button>
-          ))}
+          {GROUPS.map((g) => {
+            const active = g.key === "ALL" ? groups.size === 0 : groups.has(g.key);
+            return (
+              <button
+                key={g.key}
+                type="button"
+                onClick={() => toggleGroup(g.key)}
+                aria-pressed={active}
+                className={cn(
+                  "h-8 shrink-0 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors",
+                  active ? "bg-primary-soft text-primary" : "bg-muted hover:bg-accent",
+                )}
+              >
+                {g.label}
+              </button>
+            );
+          })}
         </div>
         <label className="relative sm:ml-auto sm:w-56">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
