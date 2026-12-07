@@ -15,6 +15,7 @@ const BROKERS: Array<[string, string]> = [
   ["Bradesco Corretora", "BR"],
   ["Genial Investimentos", "BR"],
   ["Toro Investimentos", "BR"],
+  ["Santander Corretora", "BR"],
   ["Ágora Investimentos", "BR"],
   ["C6 Bank", "BR"],
   ["Avenue", "US"],

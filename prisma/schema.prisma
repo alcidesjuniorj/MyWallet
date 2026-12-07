@@ -67,6 +67,8 @@ model User {
   brokerAccounts BrokerAccount[]
   portfolios     Portfolio[]
   assets         Asset[]
+  importBatches  ImportBatch[]
+  brokerAliases  BrokerAlias[]
 }
 
 /// Catálogo de corretoras. userId nulo = corretora global (seed); preenchido = cadastrada pelo usuário.
@@ -97,8 +99,44 @@ model BrokerAccount {
   createdAt     DateTime @default(now())
 
   transactions Transaction[]
+  aliases      BrokerAlias[]
 
   @@index([userId])
+}
+
+/// Nome de instituição vindo de arquivos importados (normalizado, ex.: "TORO") → conta do titular.
+model BrokerAlias {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alias           String
+  brokerAccountId String
+  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+
+  @@unique([userId, alias])
+}
+
+/// Uma importação de arquivo (permite desfazer).
+model ImportBatch {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolioId     String
+  portfolio       Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  source          String
+  fileName        String
+  rowsInFile      Int
+  imported        Int
+  skipped         Int
+  depositsCreated Int
+  /// ids dos ativos criados por esta importação (removidos ao desfazer, se ficarem sem operações)
+  createdAssetIds Json     @default("[]")
+  createdAt       DateTime @default(now())
+
+  transactions Transaction[]
+
+  @@index([userId, createdAt])
 }
 
 model Portfolio {
@@ -113,8 +151,9 @@ model Portfolio {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  transactions Transaction[]
-  snapshots    PortfolioSnapshot[]
+  transactions  Transaction[]
+  snapshots     PortfolioSnapshot[]
+  importBatches ImportBatch[]
 
   @@index([userId])
 }
@@ -176,10 +215,16 @@ model Transaction {
   /// Câmbio para a moeda base na data (1 para BRL)
   fxRate          Decimal         @default(1) @db.Decimal(20, 8)
   notes           String?
+  /// Impressão digital da linha do arquivo importado (evita importar duas vezes)
+  importKey       String?
+  importBatchId   String?
+  importBatch     ImportBatch?    @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
   createdAt       DateTime        @default(now())
 
+  @@unique([portfolioId, importKey])
   @@index([portfolioId, date])
   @@index([assetId])
+  @@index([importBatchId])
 }
 
 /// Última cotação conhecida de cada ativo (cache).
