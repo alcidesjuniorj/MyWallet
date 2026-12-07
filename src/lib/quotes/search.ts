@@ -32,6 +32,16 @@ function classifyB3(ticker: string, name: string, quoteType?: string): AssetClas
   return "STOCK_BR";
 }
 
+/** Nome e tipo (EQUITY/ETF) de um código da B3 no Yahoo; null se não encontrado ou fora do ar. */
+export async function lookupB3Ticker(ticker: string): Promise<{ name: string; quoteType?: string } | null> {
+  const data = await getJson<YahooSearch>(
+    `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(`${ticker}.SA`)}&quotesCount=5&newsCount=0&listsCount=0`,
+    6000,
+  );
+  const hit = data?.quotes?.find((q) => q.symbol === `${ticker}.SA`);
+  return hit ? { name: hit.longname || hit.shortname || ticker, quoteType: hit.quoteType } : null;
+}
+
 export async function searchAssets(q: string): Promise<AssetSearchResult[]> {
   const query = q.trim();
   if (query.length < 2) return [];
