@@ -1,8 +1,20 @@
 import "server-only";
-import type { Asset, RateIndex } from "@prisma/client";
+import type { Asset, AssetClass, RateIndex } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { INDICATORS_BY_CLASS, appliesTo, dyFromDividends } from "@/lib/fundamentals";
 import { mapLimit, type Quote } from "./http";
-import { brapiQuotes, coingeckoQuotes, sgsSeries, SGS_SERIES, usdBrl, yahooMonthly, yahooQuote, yahooSymbol } from "./providers";
+import {
+  brapiQuotes,
+  coingeckoQuotes,
+  sgsSeries,
+  SGS_SERIES,
+  usdBrl,
+  yahooDividends,
+  yahooFundamentals,
+  yahooMonthly,
+  yahooQuote,
+  yahooSymbol,
+} from "./providers";
 
 const QUOTE_TTL_MS = 15 * 60 * 1000;
 const B3 = ["STOCK_BR", "FII", "ETF_BR", "BDR"];
@@ -83,8 +95,45 @@ export async function refreshQuotes(userId: string, force = false): Promise<Refr
 
   await refreshIndexRates(userId).catch(() => undefined);
   await refreshHistory(userId).catch(() => undefined);
+  await refreshFundamentals(userId).catch(() => undefined);
 
   return { updated: stale.length - failed.length, failed, fx };
+}
+
+const FUNDAMENTALS_TTL_MS = 24 * 60 * 60 * 1000;
+const FUNDAMENTAL_CLASSES = (Object.keys(INDICATORS_BY_CLASS) as AssetClass[]).filter((c) => INDICATORS_BY_CLASS[c].length > 0);
+
+/**
+ * Indicadores automáticos (P/L, P/VP pelo Yahoo; DY calculado pelos dividendos de 12 meses).
+ * Atualiza no máximo uma vez a cada 24 h por ativo e nunca toca nos valores manuais.
+ */
+export async function refreshFundamentals(userId: string) {
+  const assets = await prisma.asset.findMany({
+    where: { userId, quoteSource: { in: ["YAHOO", "BRAPI"] }, assetClass: { in: FUNDAMENTAL_CLASSES } },
+    include: { quote: true, fundamentals: true },
+  });
+  const stale = assets.filter((a) => !a.fundamentals?.autoFetchedAt || Date.now() - a.fundamentals.autoFetchedAt.getTime() > FUNDAMENTALS_TTL_MS);
+  const now = new Date();
+
+  await mapLimit(stale, 4, async (a) => {
+    const symbol = yahooSymbol(a);
+    const wantsRatios = appliesTo(a.assetClass, "pe") || appliesTo(a.assetClass, "pb");
+    const [ratios, divs] = await Promise.all([
+      wantsRatios ? yahooFundamentals(symbol) : Promise.resolve(null),
+      appliesTo(a.assetClass, "dy") ? yahooDividends(symbol) : Promise.resolve(null),
+    ]);
+    // nada respondeu: mantém o último valor e tenta de novo na próxima atualização
+    if ((!wantsRatios || !ratios) && !divs) return;
+    const prev = a.fundamentals;
+    // fonte que falhou mantém o valor anterior; indicador que não se aplica fica vazio
+    const data = {
+      peAuto: !appliesTo(a.assetClass, "pe") ? null : ratios ? ratios.pe : (prev?.peAuto ?? null),
+      pbAuto: !appliesTo(a.assetClass, "pb") ? null : ratios ? ratios.pb : (prev?.pbAuto ?? null),
+      dyAuto: divs ? dyFromDividends(divs, a.quote ? Number(a.quote.price) : null, now) : (prev?.dyAuto ?? null),
+      autoFetchedAt: now,
+    };
+    await prisma.assetFundamentals.upsert({ where: { assetId: a.id }, create: { assetId: a.id, ...data }, update: data });
+  });
 }
 
 const monthStart = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));

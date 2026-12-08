@@ -3,6 +3,7 @@ import { Building2 } from "lucide-react";
 import { BrokerAccountActions, LinkBrokerButton } from "@/components/brokers/broker-dialogs";
 import { Card } from "@/components/ui/card";
 import { Badge, EmptyState, PageHeader } from "@/components/ui/misc";
+import { formatCnpj } from "@/lib/cnpj";
 import { seriesColor } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { money } from "@/lib/format";
@@ -11,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { getPortfolioView } from "@/server/queries/portfolio-view";
 
 export const metadata: Metadata = { title: "Corretoras" };
+
+const nameOf = (a: { nickname: string | null; broker: { name: string } }) => a.nickname || a.broker.name;
 
 export default async function BrokersPage() {
   const user = await requireUser();
@@ -29,7 +32,7 @@ export default async function BrokersPage() {
       <PageHeader
         title="Corretoras"
         description="Contas em que você opera. Compras e vendas podem ser feitas em corretoras distintas."
-        actions={<LinkBrokerButton brokers={brokers.map((b) => ({ id: b.id, name: b.name, country: b.country }))} />}
+        actions={<LinkBrokerButton brokers={brokers.map((b) => ({ id: b.id, name: b.name, country: b.country, cnpj: b.cnpj }))} />}
       />
       {accounts.length === 0 ? (
         <Card>
@@ -52,12 +55,25 @@ export default async function BrokersPage() {
                       {a.nickname ? a.broker.name : a.broker.country === "BR" ? "Brasil" : "Internacional"}
                       {a.accountNumber && ` · Conta ${a.accountNumber}`}
                     </p>
+                    {a.cnpj && <p className="num truncate text-xs text-muted-foreground">CNPJ {formatCnpj(a.cnpj)}</p>}
                     {!a.active && <Badge className="mt-1">Inativa</Badge>}
                   </div>
                   <BrokerAccountActions
-                    account={{ id: a.id, nickname: a.nickname, accountNumber: a.accountNumber, active: a.active, hasTx: a._count.transactions > 0, brokerName: a.broker.name }}
+                    account={{
+                      id: a.id,
+                      name: nameOf(a),
+                      nickname: a.nickname,
+                      accountNumber: a.accountNumber,
+                      cnpj: a.cnpj,
+                      notes: a.notes,
+                      active: a.active,
+                      hasTx: a._count.transactions > 0,
+                      brokerName: a.broker.name,
+                    }}
+                    others={accounts.filter((o) => o.id !== a.id).map((o) => ({ id: o.id, name: nameOf(o) }))}
                   />
                 </div>
+                {a.notes && <p className="mt-3 line-clamp-2 text-xs whitespace-pre-line text-muted-foreground" title={a.notes}>{a.notes}</p>}
                 <div className="mt-5 grid grid-cols-2 gap-3 border-t pt-4 text-sm">
                   <div>
                     <p className="text-xs text-muted-foreground">Em ativos</p>

@@ -8,7 +8,9 @@ import type { AssetClass, QuoteSource, RateIndex } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FormError, Input, Select, SubmitButton } from "@/components/ui/form";
+import { formatCnpj } from "@/lib/cnpj";
 import { ASSET_CLASS_LABEL, ASSET_CLASSES, DEFAULT_CURRENCY, RATE_INDEX_LABEL } from "@/lib/constants";
+import { CNPJ_CLASSES, INDICATOR_LABEL, INDICATORS_BY_CLASS, type Indicator } from "@/lib/fundamentals";
 import { deleteAssetAction, saveAssetAction } from "@/server/actions/assets";
 
 export interface AssetEditable {
@@ -24,6 +26,65 @@ export interface AssetEditable {
   rate: number | null;
   maturity: string | null;
   manualPrice: number | null;
+  cnpj?: string | null;
+  indicators?: Record<Indicator, { auto: number | null; manual: number | null }>;
+}
+
+const fmtInd = (v: number | null | undefined) =>
+  v === null || v === undefined ? "" : v.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+
+/** CNPJ (classes brasileiras) e correção manual dos indicadores aplicáveis. */
+function AssetExtraFields({ asset, cls, errors }: { asset?: AssetEditable; cls: AssetClass; errors: Record<string, string> }) {
+  const [cleared, setCleared] = useState(0);
+  const list = INDICATORS_BY_CLASS[cls];
+  return (
+    <>
+      {CNPJ_CLASSES.includes(cls) && (
+        <Field label="CNPJ (opcional)" htmlFor="as-cnpj" error={errors.cnpj}>
+          <Input
+            id="as-cnpj"
+            name="cnpj"
+            defaultValue={formatCnpj(asset?.cnpj)}
+            inputMode="numeric"
+            placeholder="00.000.000/0000-00"
+            maxLength={18}
+            onBlur={(e) => {
+              const f = formatCnpj(e.currentTarget.value);
+              if (f) e.currentTarget.value = f;
+            }}
+          />
+        </Field>
+      )}
+      <input type="hidden" name="indicatorsForm" value="1" />
+      {list.length > 0 && (
+        <div className="space-y-2 rounded-xl border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Indicadores</p>
+            <button type="button" className="text-xs text-primary hover:underline" onClick={() => setCleared((n) => n + 1)}>
+              Limpar valores manuais
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">Deixe em branco para usar o valor automático (atualizado uma vez por dia).</p>
+          <div className="grid grid-cols-3 gap-3" key={cleared}>
+            {list.map((k) => {
+              const ind = asset?.indicators?.[k];
+              return (
+                <Field key={k} label={k === "dy" ? "DY (%)" : INDICATOR_LABEL[k]} htmlFor={`as-${k}`} error={errors[`${k}Manual`]}>
+                  <Input
+                    id={`as-${k}`}
+                    name={`${k}Manual`}
+                    inputMode="decimal"
+                    defaultValue={cleared ? "" : fmtInd(ind?.manual)}
+                    placeholder={ind?.auto !== null && ind?.auto !== undefined ? `auto: ${fmtInd(Number(ind.auto.toFixed(2)))}` : "auto: —"}
+                  />
+                </Field>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 const SOURCE_LABEL: Record<QuoteSource, string> = {
@@ -180,6 +241,7 @@ function AssetForm({ asset, onDone }: { asset?: AssetEditable; onDone: () => voi
           <Input id="as-price" name="manualPrice" inputMode="decimal" defaultValue={asset?.manualPrice ? String(asset.manualPrice).replace(".", ",") : ""} />
         </Field>
       )}
+      <AssetExtraFields asset={asset} cls={cls} errors={fe} />
       <div className="flex justify-end">
         <SubmitButton>Salvar</SubmitButton>
       </div>
