@@ -3,7 +3,9 @@
 import type { AssetClass, Currency, QuoteSource, RateIndex } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { cnpjField } from "@/lib/cnpj";
 import { ASSET_CLASSES, DEFAULT_CURRENCY, DEFAULT_SOURCE } from "@/lib/constants";
+import { CNPJ_CLASSES, appliesTo, parseManualIndicator, type Indicator } from "@/lib/fundamentals";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { parseDecimalInput } from "@/lib/utils";
@@ -28,6 +30,12 @@ const assetSchema = z.object({
   rate: z.string().optional(),
   maturity: z.string().optional(),
   manualPrice: z.string().optional(),
+  /** presente só quando vem do formulário do ativo (evita apagar dados ao criar ativo por uma operação) */
+  cnpj: z.string().optional(),
+  indicatorsForm: z.string().optional(),
+  peManual: z.string().optional(),
+  pbManual: z.string().optional(),
+  dyManual: z.string().optional(),
 });
 
 export type AssetInput = z.input<typeof assetSchema>;
@@ -53,18 +61,51 @@ export async function upsertAssetForUser(userId: string, input: AssetInput) {
     manualPrice: d.manualPrice && Number(parseDecimalInput(d.manualPrice)) > 0 ? parseDecimalInput(d.manualPrice) : null,
   };
 
+  // CNPJ: só quando o campo veio no formulário; fora das classes brasileiras fica vazio
+  let cnpj: string | null | undefined;
+  if (d.cnpj !== undefined) {
+    const c = cnpjField.safeParse(d.cnpj);
+    if (!c.success) return { error: { cnpj: "CNPJ inválido" } } as const;
+    cnpj = CNPJ_CLASSES.includes(d.assetClass) ? c.data : null;
+  }
+
+  // indicadores manuais: só quando vierem do formulário do ativo
+  let manual: { peManual: number | null; pbManual: number | null; dyManual: number | null } | undefined;
+  if (d.indicatorsForm) {
+    const fields = { pe: d.peManual, pb: d.pbManual, dy: d.dyManual } as const;
+    const out: Record<string, number | null> = {};
+    for (const [k, raw] of Object.entries(fields) as [Indicator, string | undefined][]) {
+      const v = appliesTo(d.assetClass, k) ? parseManualIndicator(raw) : null;
+      if (v === "invalid") return { error: { [`${k}Manual`]: "Informe um número maior ou igual a zero" } } as const;
+      out[`${k}Manual`] = v;
+    }
+    manual = out as typeof manual;
+  }
+
+  let asset;
   if (d.id) {
     const owned = await prisma.asset.findFirst({ where: { id: d.id, userId } });
     if (!owned) return { error: { _: "Ativo não encontrado" } } as const;
-    const asset = await prisma.asset.update({ where: { id: d.id }, data: { ...data, ticker: d.ticker } });
-    return { asset } as const;
+    asset = await prisma.asset.update({ where: { id: d.id }, data: { ...data, ticker: d.ticker, ...(cnpj !== undefined && { cnpj }) } });
+  } else {
+    // formulário de novo ativo: não sobrescreve um ativo que já existe com o mesmo código
+    if (d.indicatorsForm && (await prisma.asset.findUnique({ where: { userId_ticker: { userId, ticker: d.ticker } }, select: { id: true } })))
+      return { error: { ticker: "Já existe um ativo com este código" } } as const;
+    asset = await prisma.asset.upsert({
+      where: { userId_ticker: { userId, ticker: d.ticker } },
+      create: { ...data, ticker: d.ticker, userId, cnpj: cnpj ?? null },
+      update: {},
+    });
   }
 
-  const asset = await prisma.asset.upsert({
-    where: { userId_ticker: { userId, ticker: d.ticker } },
-    create: { ...data, ticker: d.ticker, userId },
-    update: {},
-  });
+  if (manual) {
+    const prev = await prisma.assetFundamentals.findUnique({ where: { assetId: asset.id } });
+    const changed = (["peManual", "pbManual", "dyManual"] as const).some((k) => (prev?.[k] === null || prev?.[k] === undefined ? null : Number(prev[k])) !== manual[k]);
+    if (changed || !prev) {
+      const values = { ...manual, manualUpdatedAt: changed ? new Date() : (prev?.manualUpdatedAt ?? null) };
+      await prisma.assetFundamentals.upsert({ where: { assetId: asset.id }, create: { assetId: asset.id, ...values }, update: values });
+    }
+  }
   return { asset } as const;
 }
 

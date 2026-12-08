@@ -95,6 +95,10 @@ model BrokerAccount {
   broker        Broker   @relation(fields: [brokerId], references: [id])
   nickname      String?
   accountNumber String?
+  /// CNPJ da corretora (14 dígitos)
+  cnpj          String?
+  /// anotações gerais do titular
+  notes         String?
   active        Boolean  @default(true)
   createdAt     DateTime @default(now())
 
@@ -180,9 +184,13 @@ model Asset {
   /// Preço informado manualmente (quoteSource = MANUAL)
   manualPrice Decimal? @db.Decimal(28, 10)
 
+  /// CNPJ do emissor/fundo (14 dígitos)
+  cnpj String?
+
   createdAt DateTime @default(now())
 
   quote        PriceQuote?
+  fundamentals AssetFundamentals?
   history      PriceHistory[]
   transactions Transaction[]
 
@@ -235,6 +243,21 @@ model PriceQuote {
   changePercent Decimal? @db.Decimal(12, 4)
   currency      Currency
   fetchedAt     DateTime @default(now())
+}
+
+/// Indicadores de mercado: automáticos (Yahoo, TTL 24 h) e correções manuais do usuário.
+model AssetFundamentals {
+  assetId         String    @id
+  asset           Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  peAuto          Decimal?  @db.Decimal(14, 4)
+  pbAuto          Decimal?  @db.Decimal(14, 4)
+  /// DY em percentual
+  dyAuto          Decimal?  @db.Decimal(14, 4)
+  autoFetchedAt   DateTime?
+  peManual        Decimal?  @db.Decimal(14, 4)
+  pbManual        Decimal?  @db.Decimal(14, 4)
+  dyManual        Decimal?  @db.Decimal(14, 4)
+  manualUpdatedAt DateTime?
 }
 
 model FxRate {

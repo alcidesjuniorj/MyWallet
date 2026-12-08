@@ -1,5 +1,7 @@
 import type { AssetClass } from "@prisma/client";
+import { sanitizeRatio } from "@/lib/fundamentals";
 import { getJson, type Quote } from "./http";
+import { YAHOO_UA, yahooSession } from "./yahoo-session";
 
 const B3_CLASSES: AssetClass[] = ["STOCK_BR", "FII", "ETF_BR", "BDR"];
 
@@ -40,6 +42,55 @@ export async function yahooQuote(symbol: string): Promise<Quote | null> {
     currency: asCurrency(meta.currency),
     changePercent: meta.regularMarketChangePercent ?? (prev ? (meta.regularMarketPrice / prev - 1) * 100 : null),
   };
+}
+
+// ---------------------------------------------------------------- Yahoo: indicadores
+type Raw = { raw?: number } | undefined;
+interface YahooSummary {
+  quoteSummary?: {
+    result?: Array<{
+      summaryDetail?: { trailingPE?: Raw };
+      defaultKeyStatistics?: { priceToBook?: Raw };
+    }> | null;
+  };
+}
+
+/** P/L e P/VP pelo quoteSummary (exige sessão). Valores inválidos viram null. */
+export async function yahooFundamentals(symbol: string): Promise<{ pe: number | null; pb: number | null } | null> {
+  for (const force of [false, true]) {
+    const s = await yahooSession(force);
+    if (!s) return null;
+    try {
+      const res = await fetch(
+        `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=summaryDetail,defaultKeyStatistics&crumb=${encodeURIComponent(s.crumb)}`,
+        { headers: { "User-Agent": YAHOO_UA, Cookie: s.cookie, Accept: "application/json" }, signal: AbortSignal.timeout(8000), cache: "no-store" },
+      );
+      if (res.status === 401 || res.status === 403) continue; // sessão expirada: renova uma vez
+      if (!res.ok) return null;
+      const r = ((await res.json()) as YahooSummary).quoteSummary?.result?.[0];
+      if (!r) return null;
+      return { pe: sanitizeRatio(r.summaryDetail?.trailingPE?.raw), pb: sanitizeRatio(r.defaultKeyStatistics?.priceToBook?.raw) };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+interface YahooDividends {
+  chart: { result: Array<{ events?: { dividends?: Record<string, { amount?: number; date?: number }> } }> | null };
+}
+
+/** Dividendos pagos nos últimos 12 meses (data e valor por ação). */
+export async function yahooDividends(symbol: string): Promise<{ date: Date; amount: number }[] | null> {
+  const data = await getJson<YahooDividends>(
+    `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&events=div`,
+  );
+  const r = data?.chart?.result?.[0];
+  if (!r) return null;
+  return Object.values(r.events?.dividends ?? {})
+    .filter((d) => typeof d.amount === "number" && typeof d.date === "number")
+    .map((d) => ({ date: new Date(d.date! * 1000), amount: d.amount! }));
 }
 
 interface YahooHistory {

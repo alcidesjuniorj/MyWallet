@@ -2,14 +2,57 @@
 
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus, Power, Trash2 } from "lucide-react";
+import { Merge, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { MergeAccountsDialog } from "@/components/brokers/merge-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, FormError, Input, Select, SubmitButton } from "@/components/ui/form";
+import { Field, FormError, Input, Select, SubmitButton, Textarea } from "@/components/ui/form";
+import { formatCnpj } from "@/lib/cnpj";
 import { linkBrokerAction, unlinkBrokerAction, updateBrokerAccountAction } from "@/server/actions/brokers";
 
-export function LinkBrokerButton({ brokers, autoOpen = false }: { brokers: { id: string; name: string; country: string }[]; autoOpen?: boolean }) {
+/** CNPJ e observação da conta (vincular e editar). */
+function AccountExtraFields({
+  idPrefix,
+  cnpj,
+  notes,
+  errors,
+}: {
+  idPrefix: string;
+  cnpj: string;
+  notes: string;
+  errors?: Record<string, string>;
+}) {
+  return (
+    <>
+      <Field label="CNPJ da corretora (opcional)" htmlFor={`${idPrefix}-cnpj`} error={errors?.cnpj}>
+        <Input
+          id={`${idPrefix}-cnpj`}
+          name="cnpj"
+          defaultValue={cnpj}
+          inputMode="numeric"
+          placeholder="00.000.000/0000-00"
+          maxLength={18}
+          onBlur={(e) => {
+            const f = formatCnpj(e.currentTarget.value);
+            if (f) e.currentTarget.value = f;
+          }}
+        />
+      </Field>
+      <Field label="Observação (opcional)" htmlFor={`${idPrefix}-notes`} error={errors?.notes}>
+        <Textarea id={`${idPrefix}-notes`} name="notes" defaultValue={notes} maxLength={2000} rows={3} placeholder="Anotações gerais sobre esta conta" />
+      </Field>
+    </>
+  );
+}
+
+export function LinkBrokerButton({
+  brokers,
+  autoOpen = false,
+}: {
+  brokers: { id: string; name: string; country: string; cnpj?: string | null }[];
+  autoOpen?: boolean;
+}) {
   const [open, setOpen] = useState(autoOpen);
   const [state, action] = useActionState(linkBrokerAction, null);
   const [brokerId, setBrokerId] = useState(brokers[0]?.id ?? "__new");
@@ -66,6 +109,13 @@ export function LinkBrokerButton({ brokers, autoOpen = false }: { brokers: { id:
               <Input id="accountNumber" name="accountNumber" maxLength={40} />
             </Field>
           </div>
+          <AccountExtraFields
+            key={brokerId}
+            idPrefix="ln"
+            cnpj={formatCnpj(brokers.find((b) => b.id === brokerId)?.cnpj)}
+            notes=""
+            errors={state?.fieldErrors}
+          />
           <div className="flex justify-end">
             <SubmitButton>Vincular</SubmitButton>
           </div>
@@ -77,10 +127,24 @@ export function LinkBrokerButton({ brokers, autoOpen = false }: { brokers: { id:
 
 export function BrokerAccountActions({
   account,
+  others,
 }: {
-  account: { id: string; nickname: string | null; accountNumber: string | null; active: boolean; hasTx: boolean; brokerName: string };
+  account: {
+    id: string;
+    name: string;
+    nickname: string | null;
+    accountNumber: string | null;
+    cnpj: string | null;
+    notes: string | null;
+    active: boolean;
+    hasTx: boolean;
+    brokerName: string;
+  };
+  /** demais contas do usuário (destinos possíveis da junção) */
+  others: { id: string; name: string }[];
 }) {
   const [open, setOpen] = useState(false);
+  const [merging, setMerging] = useState(false);
   const [state, action] = useActionState(updateBrokerAccountAction, null);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -113,6 +177,16 @@ export function BrokerAccountActions({
       <button onClick={() => setOpen(true)} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Editar">
         <Pencil className="h-4 w-4" />
       </button>
+      {others.length > 0 && (
+        <button
+          onClick={() => setMerging(true)}
+          className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="Juntar com outra conta…"
+          title="Juntar com outra conta…"
+        >
+          <Merge className="h-4 w-4" />
+        </button>
+      )}
       <button
         disabled={pending}
         onClick={toggle}
@@ -131,11 +205,14 @@ export function BrokerAccountActions({
           <Field label="Nº da conta" htmlFor="ed-num">
             <Input id="ed-num" name="accountNumber" defaultValue={account.accountNumber ?? ""} />
           </Field>
+          <AccountExtraFields idPrefix="ed" cnpj={formatCnpj(account.cnpj)} notes={account.notes ?? ""} errors={state?.fieldErrors} />
+          <FormError message={state?.error} />
           <div className="flex justify-end">
             <SubmitButton>Salvar</SubmitButton>
           </div>
         </form>
       </Dialog>
+      {merging && <MergeAccountsDialog open={merging} onClose={() => setMerging(false)} source={{ id: account.id, name: account.name }} others={others} />}
     </div>
   );
 }
