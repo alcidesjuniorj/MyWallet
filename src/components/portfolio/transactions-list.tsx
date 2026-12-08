@@ -1,14 +1,28 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, Banknote, Gift, Pencil, Scissors, Search, Trash2 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Banknote,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Gift,
+  Pencil,
+  Scissors,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import type { TransactionType } from "@prisma/client";
 import { Sensitive } from "@/components/privacy/privacy";
 import { TX_GROUP, TX_LABEL, type TxGroup } from "@/lib/constants";
 import { date, money, price, quantity } from "@/lib/format";
+import { DEFAULT_PER_PAGE, PER_PAGE_COOKIE, PER_PAGE_OPTIONS, pageWindow } from "@/lib/pagination";
 import { cn } from "@/lib/utils";
 import { deleteTransactionAction } from "@/server/actions/transactions";
 
@@ -73,32 +87,82 @@ function describe(t: TxItem) {
   return null;
 }
 
-export function TransactionsList({ items, showPortfolio = false }: { items: TxItem[]; showPortfolio?: boolean }) {
-  // conjunto vazio = "Todas"
-  const [groups, setGroups] = useState<Set<TxGroup>>(() => new Set());
-  const [q, setQ] = useState("");
+/** Paginação feita no servidor: filtros e página ficam na URL. */
+export interface TxPaging {
+  page: number;
+  totalPages: number;
+  total: number;
+  perPage: number;
+  groups: TxGroup[];
+  q: string;
+}
 
-  const toggleGroup = (key: TxGroup | "ALL") => {
-    if (key === "ALL") return setGroups(new Set());
-    setGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      // todas as categorias marcadas equivale a "Todas"
-      return next.size === GROUPS.length - 1 ? new Set() : next;
-    });
-  };
+/** Próximo conjunto de grupos ao clicar em um botão (vazio = "Todas"). */
+function nextGroups(current: TxGroup[], key: TxGroup | "ALL"): TxGroup[] {
+  if (key === "ALL") return [];
+  const next = current.includes(key) ? current.filter((g) => g !== key) : [...current, key];
+  // todas as categorias marcadas equivale a "Todas"
+  return next.length === GROUPS.length - 1 ? [] : next;
+}
+
+export function TransactionsList({ items, showPortfolio = false, paging }: { items: TxItem[]; showPortfolio?: boolean; paging?: TxPaging }) {
+  const [localGroups, setLocalGroups] = useState<TxGroup[]>([]);
+  const [optimisticGroups, setOptimisticGroups] = useOptimistic(paging?.groups ?? []);
+  const groups = paging ? optimisticGroups : localGroups;
+  const [q, setQ] = useState(paging?.q ?? "");
   const [pending, start] = useTransition();
   const router = useRouter();
+  const pathname = usePathname();
+
+  const navigate = useCallback(
+    (changes: { groups?: TxGroup[]; q?: string; page?: number; perPage?: number }, scroll = false) => {
+      if (!paging) return;
+      const g = changes.groups ?? paging.groups;
+      const term = (changes.q ?? paging.q).trim();
+      const per = changes.perPage ?? paging.perPage;
+      const page = changes.page ?? 1;
+      const params = new URLSearchParams();
+      if (g.length) params.set("tipo", g.join(","));
+      if (term) params.set("q", term);
+      if (per !== DEFAULT_PER_PAGE) params.set("por", String(per));
+      if (page > 1) params.set("pagina", String(page));
+      const qs = params.toString();
+      start(() => {
+        if (changes.groups) setOptimisticGroups(changes.groups);
+        router.push(qs ? `${pathname}?${qs}` : pathname, { scroll });
+      });
+    },
+    [paging, pathname, router, setOptimisticGroups],
+  );
+
+  const toggleGroup = (key: TxGroup | "ALL") => {
+    const next = nextGroups(groups, key);
+    if (paging) navigate({ groups: next });
+    else setLocalGroups(next);
+  };
+
+  // busca no servidor com atraso, para não navegar a cada tecla
+  const serverQ = paging?.q;
+  useEffect(() => {
+    if (serverQ === undefined || q.trim() === serverQ) return;
+    const t = setTimeout(() => navigate({ q }), 350);
+    return () => clearTimeout(t);
+  }, [q, serverQ, navigate]);
+
+  const setPerPage = (n: number) => {
+    document.cookie = `${PER_PAGE_COOKIE}=${n}; path=/; max-age=31536000; samesite=lax`;
+    navigate({ perPage: n });
+  };
 
   const filtered = useMemo(() => {
+    if (paging) return items; // já filtrado no servidor
     const term = q.trim().toUpperCase();
     return items.filter(
       (t) =>
-        (groups.size === 0 || groups.has(TX_GROUP[t.type])) &&
+        (groups.length === 0 || groups.includes(TX_GROUP[t.type])) &&
         (!term || t.ticker?.includes(term) || t.broker.toUpperCase().includes(term) || t.assetName?.toUpperCase().includes(term)),
     );
-  }, [items, groups, q]);
+  }, [items, groups, q, paging]);
 
   const remove = (id: string) => {
     if (!confirm("Excluir esta operação? Posição, preço médio e saldo serão recalculados.")) return;
@@ -115,7 +179,7 @@ export function TransactionsList({ items, showPortfolio = false }: { items: TxIt
       <div className="flex flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-center sm:px-5">
         <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
           {GROUPS.map((g) => {
-            const active = g.key === "ALL" ? groups.size === 0 : groups.has(g.key);
+            const active = g.key === "ALL" ? groups.length === 0 : groups.includes(g.key);
             return (
               <button
                 key={g.key}
@@ -199,6 +263,101 @@ export function TransactionsList({ items, showPortfolio = false }: { items: TxIt
           })}
         </ul>
       )}
+
+      {paging && paging.total > 0 && (
+        <Pagination paging={paging} onPage={(p) => navigate({ page: p }, true)} onPerPage={setPerPage} disabled={pending} />
+      )}
     </div>
+  );
+}
+
+function Pagination({
+  paging,
+  onPage,
+  onPerPage,
+  disabled,
+}: {
+  paging: TxPaging;
+  onPage: (page: number) => void;
+  onPerPage: (n: number) => void;
+  disabled: boolean;
+}) {
+  const { page, totalPages, total, perPage } = paging;
+  const from = (page - 1) * perPage + 1;
+  const to = Math.min(page * perPage, total);
+  const btn =
+    "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium transition-colors disabled:pointer-events-none disabled:opacity-40";
+
+  return (
+    <nav aria-label="Paginação" className="flex flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground sm:justify-start">
+        <span className="num">
+          {from}–{to} de {total}
+        </span>
+        <label className="flex items-center gap-1.5">
+          Itens por página
+          <select
+            value={perPage}
+            onChange={(e) => onPerPage(Number(e.target.value))}
+            disabled={disabled}
+            className="h-8 rounded-lg border border-input bg-card px-2 text-xs text-foreground focus:ring-2 focus:ring-ring/40 focus:outline-none"
+          >
+            {PER_PAGE_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-1">
+          <button type="button" className={cn(btn, "hover:bg-muted")} onClick={() => onPage(1)} disabled={disabled || page === 1} aria-label="Primeira página">
+            <ChevronsLeft className="h-4 w-4" />
+          </button>
+          <button type="button" className={cn(btn, "hover:bg-muted")} onClick={() => onPage(page - 1)} disabled={disabled || page === 1} aria-label="Página anterior">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          {pageWindow(page, totalPages).map((p, i) =>
+            p === null ? (
+              <span key={`gap-${i}`} className="px-1 text-xs text-muted-foreground" aria-hidden>
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                onClick={() => onPage(p)}
+                disabled={disabled}
+                aria-current={p === page ? "page" : undefined}
+                aria-label={`Página ${p}`}
+                className={cn(btn, "num", p === page ? "bg-primary-soft text-primary" : "hover:bg-muted")}
+              >
+                {p}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            className={cn(btn, "hover:bg-muted")}
+            onClick={() => onPage(page + 1)}
+            disabled={disabled || page === totalPages}
+            aria-label="Próxima página"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className={cn(btn, "hover:bg-muted")}
+            onClick={() => onPage(totalPages)}
+            disabled={disabled || page === totalPages}
+            aria-label="Última página"
+          >
+            <ChevronsRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+    </nav>
   );
 }
