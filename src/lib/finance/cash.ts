@@ -16,6 +16,8 @@ export function cashEffect(t: FinTx): Decimal {
       return q.mul(p).add(fees).neg();
     case "SELL":
       return q.mul(p).sub(fees).sub(taxes);
+    case "CAPITAL_RETURN":
+      return D(t.amount);
     default:
       if (INCOME_TYPES.includes(t.type)) return D(t.amount).sub(taxes);
       return ZERO;
