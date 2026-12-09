@@ -99,13 +99,16 @@ export function computePosition(txs: FinTx[]): Position {
         // devolução de capital: reduz o custo; o que passar do custo é lucro realizado
         const a = D(t.amount);
         if (qty.isZero()) warnings.push(`Devolução de capital em ${t.date.toISOString().slice(0, 10)} sem posição`);
-        if (a.lte(cost)) {
-          cost = cost.sub(a);
-          costBase = costBase.sub(a.mul(fx));
-        } else {
+        // moeda do ativo e moeda base tratadas à parte: com câmbio diferente da compra, uma pode zerar antes da outra
+        if (a.lte(cost)) cost = cost.sub(a);
+        else {
           realized = realized.add(a.sub(cost));
-          realizedBase = realizedBase.add(a.mul(fx).sub(costBase));
           cost = ZERO;
+        }
+        const aBase = a.mul(fx);
+        if (aBase.lte(costBase)) costBase = costBase.sub(aBase);
+        else {
+          realizedBase = realizedBase.add(aBase.sub(costBase));
           costBase = ZERO;
         }
         break;

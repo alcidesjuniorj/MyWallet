@@ -162,3 +162,15 @@ describe("computePosition — devolução de capital e reembolso", () => {
     expect(pos.totalCost.toNumber()).toBe(100);
   });
 });
+
+describe("computePosition — devolução de capital com câmbio diferente", () => {
+  it("custo em reais nunca fica negativo quando o dólar sobe", () => {
+    const pos = computePosition([
+      tx({ type: "BUY", quantity: 10, unitPrice: 10, fxRate: 5 }),
+      tx({ type: "CAPITAL_RETURN", amount: 90, fxRate: 6 }),
+    ]);
+    expect(pos.totalCost.toNumber()).toBe(10);
+    expect(pos.totalCostBase.toNumber()).toBe(0);
+    expect(pos.realizedPnLBase.toNumber()).toBe(40);
+  });
+});

@@ -12,6 +12,7 @@ import { TX_LABEL } from "@/lib/constants";
 import { money } from "@/lib/format";
 import { cn, toDateInput } from "@/lib/utils";
 import { saveTransactionAction } from "@/server/actions/transactions";
+import { EVENT_FORM_TYPES, INCOME_FORM_TYPES, subTypeForKind } from "@/lib/tx-kinds";
 import { AssetPicker, type OwnAsset, type PickedAsset } from "./asset-picker";
 
 type Kind = "BUY" | "SELL" | "INCOME" | "LEND_FEE" | "DEPOSIT" | "WITHDRAW" | "EVENT";
@@ -26,8 +27,8 @@ const KINDS: { key: Kind; label: string; icon: typeof ArrowDownLeft; hint: strin
   { key: "EVENT", label: "Evento", icon: Scissors, hint: "Desdobro, grupamento, bonificação, devolução de capital" },
 ];
 
-const INCOME_TYPES: TransactionType[] = ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST", "INCOME_REFUND"];
-const EVENT_TYPES: TransactionType[] = ["SPLIT", "GROUPING", "BONUS", "CAPITAL_RETURN"];
+const INCOME_TYPES = INCOME_FORM_TYPES;
+const EVENT_TYPES = EVENT_FORM_TYPES;
 
 function kindOf(t: TransactionType): Kind {
   if (INCOME_TYPES.includes(t)) return "INCOME";
@@ -191,7 +192,10 @@ export function TransactionForm({
                 type="button"
                 role="radio"
                 aria-checked={kind === key}
-                onClick={() => setKind(key)}
+                onClick={() => {
+                  setKind(key);
+                  setSubType((cur) => subTypeForKind(key, cur));
+                }}
                 className={cn(
                   "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-medium transition",
                   kind === key ? "border-primary bg-primary-soft text-primary shadow-sm" : "border-border hover:bg-muted",
