@@ -117,7 +117,12 @@ export async function analyzeProventos(
   rows.forEach((r, i) => {
     if (r.kind === "UNSUPPORTED") {
       status[i] = "unsupported";
-      messages[i] = `"${r.eventRaw}" não é renda (devolução de capital ou venda de frações). Lance manualmente, se necessário.`;
+      messages[i] = `"${r.eventRaw}" não é importado (ex.: venda de frações). Lance manualmente, se necessário.`;
+      return;
+    }
+    if (!txType[i]) {
+      status[i] = "unsupported";
+      messages[i] = `"${r.eventRaw}" não é importado para renda fixa. Lance manualmente, se necessário.`;
       return;
     }
     if (alreadyKeys.has(r.importKey)) {
@@ -141,7 +146,8 @@ export async function analyzeProventos(
       messages[i] = "Já existe um lançamento manual igual (mesma data, conta, tipo e valor)";
       return;
     }
-    // conferência informativa da quantidade (não bloqueia)
+    // conferência informativa da quantidade (não bloqueia); o reembolso do aluguel vem sem quantidade
+    if (r.kind === "REFUND") return;
     const check = checkIncomeQuantity((txsByKey.get(`${acc}|${asset}`) ?? []).map(toFin), r.date, r.quantity);
     if (!check.ok) {
       warnings[i] = check.hasPosition
@@ -167,7 +173,7 @@ export async function analyzeProventos(
   counts.total = rows.length;
   status.forEach((s) => counts[s]++);
   counts.parseErrors = parseErrors.length;
-  const incomeByType: Record<IncomeTxType, number> = { DIVIDEND: 0, JCP: 0, FII_INCOME: 0 };
+  const incomeByType: Record<IncomeTxType, number> = { DIVIDEND: 0, JCP: 0, FII_INCOME: 0, INCOME_REFUND: 0, CAPITAL_RETURN: 0 };
   rows.forEach((r, i) => {
     if (status[i] === "new" && txType[i]) incomeByType[txType[i]!] = D(incomeByType[txType[i]!]).add(r.netValue).toNumber();
   });

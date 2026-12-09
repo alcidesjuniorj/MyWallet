@@ -12,7 +12,9 @@ export type TxType =
   | "WITHDRAW"
   | "SPLIT"
   | "GROUPING"
-  | "BONUS";
+  | "BONUS"
+  | "CAPITAL_RETURN"
+  | "INCOME_REFUND";
 
 export type Num = number | string | Decimal | { toString(): string };
 
@@ -53,7 +55,7 @@ export interface Position {
   warnings: string[];
 }
 
-export const INCOME_TYPES: TxType[] = ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST", "LEND_FEE"];
+export const INCOME_TYPES: TxType[] = ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST", "LEND_FEE", "INCOME_REFUND"];
 export const TRADE_TYPES: TxType[] = ["BUY", "SELL"];
 export const CASH_TYPES: TxType[] = ["DEPOSIT", "WITHDRAW"];
 export const CORPORATE_TYPES: TxType[] = ["SPLIT", "GROUPING", "BONUS"];

@@ -12,6 +12,7 @@ import { TX_LABEL } from "@/lib/constants";
 import { money } from "@/lib/format";
 import { cn, toDateInput } from "@/lib/utils";
 import { saveTransactionAction } from "@/server/actions/transactions";
+import { EVENT_FORM_TYPES, INCOME_FORM_TYPES, subTypeForKind } from "@/lib/tx-kinds";
 import { AssetPicker, type OwnAsset, type PickedAsset } from "./asset-picker";
 
 type Kind = "BUY" | "SELL" | "INCOME" | "LEND_FEE" | "DEPOSIT" | "WITHDRAW" | "EVENT";
@@ -23,11 +24,11 @@ const KINDS: { key: Kind; label: string; icon: typeof ArrowDownLeft; hint: strin
   { key: "LEND_FEE", label: "Aluguel", icon: HandCoins, hint: "Taxa de empréstimo (BTC)" },
   { key: "DEPOSIT", label: "Depósito", icon: Banknote, hint: "Aporte na corretora" },
   { key: "WITHDRAW", label: "Saque", icon: Landmark, hint: "Retirada da corretora" },
-  { key: "EVENT", label: "Evento", icon: Scissors, hint: "Desdobro, grupamento, bonificação" },
+  { key: "EVENT", label: "Evento", icon: Scissors, hint: "Desdobro, grupamento, bonificação, devolução de capital" },
 ];
 
-const INCOME_TYPES: TransactionType[] = ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST"];
-const EVENT_TYPES: TransactionType[] = ["SPLIT", "GROUPING", "BONUS"];
+const INCOME_TYPES = INCOME_FORM_TYPES;
+const EVENT_TYPES = EVENT_FORM_TYPES;
 
 function kindOf(t: TransactionType): Kind {
   if (INCOME_TYPES.includes(t)) return "INCOME";
@@ -139,6 +140,8 @@ export function TransactionForm({
         return q * p + f;
       case "SELL":
         return q * p - f - t;
+      case "CAPITAL_RETURN":
+        return a;
       case "BONUS":
         return q * p;
       case "SPLIT":
@@ -189,7 +192,10 @@ export function TransactionForm({
                 type="button"
                 role="radio"
                 aria-checked={kind === key}
-                onClick={() => setKind(key)}
+                onClick={() => {
+                  setKind(key);
+                  setSubType((cur) => subTypeForKind(key, cur));
+                }}
                 className={cn(
                   "flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-xs font-medium transition",
                   kind === key ? "border-primary bg-primary-soft text-primary shadow-sm" : "border-border hover:bg-muted",
@@ -290,8 +296,13 @@ export function TransactionForm({
               </Field>
             )}
 
-            {(kind === "INCOME" || kind === "LEND_FEE" || isCash) && (
-              <Field label={isCash ? "Valor" : "Valor bruto"} htmlFor="amount" error={fe.amount}>
+            {(kind === "INCOME" || kind === "LEND_FEE" || isCash || type === "CAPITAL_RETURN") && (
+              <Field
+                label={isCash ? "Valor" : type === "CAPITAL_RETURN" ? "Valor recebido" : "Valor bruto"}
+                htmlFor="amount"
+                error={fe.amount}
+                hint={type === "CAPITAL_RETURN" ? "Reduz o custo da posição; não é provento" : undefined}
+              >
                 <Input id="amount" name="amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" aria-invalid={!!fe.amount} />
               </Field>
             )}
@@ -344,7 +355,8 @@ export function TransactionForm({
               {(kind === "INCOME" || kind === "LEND_FEE") && "Entra no saldo (líquido de IR)"}
               {type === "DEPOSIT" && "Aumenta o saldo disponível"}
               {type === "WITHDRAW" && "Reduz o saldo disponível"}
-              {kind === "EVENT" && "Não movimenta o saldo"}
+              {kind === "EVENT" && type !== "CAPITAL_RETURN" && "Não movimenta o saldo"}
+              {type === "CAPITAL_RETURN" && "Entra no saldo e reduz o custo da posição"}
             </p>
           </div>
           <FormError message={state?.error} />

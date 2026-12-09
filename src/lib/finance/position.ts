@@ -95,6 +95,24 @@ export function computePosition(txs: FinTx[]): Position {
         costBase = costBase.add(c.mul(fx));
         break;
       }
+      case "CAPITAL_RETURN": {
+        // devolução de capital: reduz o custo; o que passar do custo é lucro realizado
+        const a = D(t.amount);
+        if (qty.isZero()) warnings.push(`Devolução de capital em ${t.date.toISOString().slice(0, 10)} sem posição`);
+        // moeda do ativo e moeda base tratadas à parte: com câmbio diferente da compra, uma pode zerar antes da outra
+        if (a.lte(cost)) cost = cost.sub(a);
+        else {
+          realized = realized.add(a.sub(cost));
+          cost = ZERO;
+        }
+        const aBase = a.mul(fx);
+        if (aBase.lte(costBase)) costBase = costBase.sub(aBase);
+        else {
+          realizedBase = realizedBase.add(aBase.sub(costBase));
+          costBase = ZERO;
+        }
+        break;
+      }
       default: {
         if (INCOME_TYPES.includes(t.type)) {
           const net = D(t.amount).sub(taxes);

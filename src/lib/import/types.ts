@@ -6,7 +6,7 @@ export type ImportKind = "negociacao" | "proventos";
 
 export type ImportRowStatus = "new" | "imported" | "duplicate" | "error" | "unsupported";
 
-export type IncomeTxType = "DIVIDEND" | "JCP" | "FII_INCOME";
+export type IncomeTxType = "DIVIDEND" | "JCP" | "FII_INCOME" | "INCOME_REFUND" | "CAPITAL_RETURN";
 
 export interface ImportPreviewRow {
   /** identificador único na prévia (arquivo + linha) */

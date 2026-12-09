@@ -17,6 +17,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AssetAvatar, Delta, EmptyState } from "@/components/ui/misc";
 import { ASSET_CLASS_COLOR, ASSET_CLASS_LABEL } from "@/lib/constants";
 import { prisma } from "@/lib/db";
+import { INCOME_TYPES } from "@/lib/finance/types";
 import { money, percent } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -215,7 +216,7 @@ export default async function PortfolioPage({ params, searchParams }: Props) {
                   }
                 />
                 <div className="pt-3">
-                  <TransactionsList items={txs.filter((t) => ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST", "LEND_FEE"].includes(t.type))} />
+                  <TransactionsList items={txs.filter((t) => INCOME_TYPES.includes(t.type))} />
                 </div>
               </Card>
             </div>

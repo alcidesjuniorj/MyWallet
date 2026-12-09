@@ -128,3 +128,49 @@ describe("computePositionsByBroker", () => {
     expect(consolidated.avgPrice.toNumber()).toBe(15);
   });
 });
+
+describe("computePosition — devolução de capital e reembolso", () => {
+  it("devolução de capital reduz custo e mantém quantidade", () => {
+    const pos = computePosition([tx({ type: "BUY", quantity: 100, unitPrice: 10 }), tx({ type: "CAPITAL_RETURN", amount: 150 })]);
+    expect(pos.quantity.toNumber()).toBe(100);
+    expect(pos.totalCost.toNumber()).toBe(850);
+    expect(pos.avgPrice.toNumber()).toBe(8.5);
+    expect(pos.income.toNumber()).toBe(0);
+    expect(pos.realizedPnL.toNumber()).toBe(0);
+  });
+  it("devolução acima do custo zera o custo e o excedente é lucro realizado", () => {
+    const pos = computePosition([tx({ type: "BUY", quantity: 10, unitPrice: 10 }), tx({ type: "CAPITAL_RETURN", amount: 130 })]);
+    expect(pos.totalCost.toNumber()).toBe(0);
+    expect(pos.realizedPnL.toNumber()).toBe(30);
+  });
+  it("devolução sem posição vira lucro realizado com advertência", () => {
+    const pos = computePosition([tx({ type: "CAPITAL_RETURN", amount: 20 })]);
+    expect(pos.realizedPnL.toNumber()).toBe(20);
+    expect(pos.warnings.length).toBe(1);
+  });
+  it("devolução em USD reduz o custo em reais pelo câmbio", () => {
+    const pos = computePosition([
+      tx({ type: "BUY", quantity: 10, unitPrice: 10, fxRate: 5 }),
+      tx({ type: "CAPITAL_RETURN", amount: 20, fxRate: 5 }),
+    ]);
+    expect(pos.totalCost.toNumber()).toBe(80);
+    expect(pos.totalCostBase.toNumber()).toBe(400);
+  });
+  it("reembolso de provento soma em proventos", () => {
+    const pos = computePosition([tx({ type: "BUY", quantity: 10, unitPrice: 10 }), tx({ type: "INCOME_REFUND", amount: 7 })]);
+    expect(pos.income.toNumber()).toBe(7);
+    expect(pos.totalCost.toNumber()).toBe(100);
+  });
+});
+
+describe("computePosition — devolução de capital com câmbio diferente", () => {
+  it("custo em reais nunca fica negativo quando o dólar sobe", () => {
+    const pos = computePosition([
+      tx({ type: "BUY", quantity: 10, unitPrice: 10, fxRate: 5 }),
+      tx({ type: "CAPITAL_RETURN", amount: 90, fxRate: 6 }),
+    ]);
+    expect(pos.totalCost.toNumber()).toBe(10);
+    expect(pos.totalCostBase.toNumber()).toBe(0);
+    expect(pos.realizedPnLBase.toNumber()).toBe(40);
+  });
+});
