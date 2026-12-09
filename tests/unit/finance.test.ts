@@ -4,7 +4,8 @@ import { incomeByMonth } from "@/lib/finance/income";
 import { businessDaysBetween, fixedIncomeFactor } from "@/lib/finance/fixedIncome";
 import { computePosition } from "@/lib/finance/position";
 import { valuePosition } from "@/lib/finance/valuation";
-import type { FinTx } from "@/lib/finance/types";
+import { INCOME_TYPES, type FinTx } from "@/lib/finance/types";
+import { INCOME_SERIES, TX_GROUP, TX_LABEL } from "@/lib/constants";
 
 const base: Omit<FinTx, "id" | "type"> = {
   date: new Date("2025-03-10"),
@@ -110,5 +111,18 @@ describe("valorização", () => {
     expect(v.unrealizedPnLBase.toNumber()).toBe(1600);
     expect(v.returnPct.toNumber()).toBe(32);
     expect(v.totalReturnBase.toNumber()).toBe(1650);
+  });
+});
+
+describe("tipos novos", () => {
+  it("classificação", () => {
+    expect(INCOME_TYPES).toContain("INCOME_REFUND");
+    expect(INCOME_TYPES).not.toContain("CAPITAL_RETURN");
+    expect(TX_GROUP.CAPITAL_RETURN).toBe("corporate");
+    expect(TX_GROUP.INCOME_REFUND).toBe("income");
+    expect(TX_LABEL.CAPITAL_RETURN).toBe("Devolução de capital");
+    expect(TX_LABEL.INCOME_REFUND).toBe("Reembolso de provento");
+    expect(INCOME_SERIES.map((s) => s.type)).toContain("INCOME_REFUND");
+    expect(INCOME_SERIES.map((s) => s.type)).not.toContain("CAPITAL_RETURN");
   });
 });

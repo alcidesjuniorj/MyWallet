@@ -70,6 +70,8 @@ export const TX_LABEL: Record<TransactionType, string> = {
   SPLIT: "Desdobramento",
   GROUPING: "Grupamento",
   BONUS: "Bonificação",
+  CAPITAL_RETURN: "Devolução de capital",
+  INCOME_REFUND: "Reembolso de provento",
 };
 
 export type TxGroup = "trade" | "income" | "cash" | "corporate";
@@ -87,6 +89,8 @@ export const TX_GROUP: Record<TransactionType, TxGroup> = {
   SPLIT: "corporate",
   GROUPING: "corporate",
   BONUS: "corporate",
+  CAPITAL_RETURN: "corporate",
+  INCOME_REFUND: "income",
 };
 
 export const TX_TYPES = Object.keys(TX_LABEL) as TransactionType[];
@@ -105,6 +109,7 @@ export const INCOME_SERIES: { type: TransactionType; color: string }[] = [
   { type: "FII_INCOME", color: "var(--series-3)" },
   { type: "INTEREST", color: "var(--series-4)" },
   { type: "LEND_FEE", color: "var(--series-5)" },
+  { type: "INCOME_REFUND", color: "var(--series-6)" },
 ];
 
 export const PORTFOLIO_COLORS = ["#10b981", "#3b82f6", "#8b5cf6", "#f59e0b", "#ef4444", "#ec4899", "#14b8a6", "#64748b"];

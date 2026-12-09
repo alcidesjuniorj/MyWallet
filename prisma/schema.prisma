@@ -52,6 +52,8 @@ enum TransactionType {
   SPLIT
   GROUPING
   BONUS
+  CAPITAL_RETURN
+  INCOME_REFUND
 }
 
 model User {
