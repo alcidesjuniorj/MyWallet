@@ -164,7 +164,7 @@ export function AssetPicker({
             <>
               <p className="px-2 pt-2 pb-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Mercado</p>
               {remote.map((a) => (
-                <Option key={`${a.quoteSource}-${a.ticker}`} ticker={a.ticker} name={a.name} cls={a.assetClass} hint={a.exchange} onClick={() => onChange({ kind: "new", asset: a })} />
+                <Option key={`${a.quoteSource}-${a.assetClass}-${a.ticker}`} ticker={a.ticker} name={a.name} cls={a.assetClass} hint={a.exchange} onClick={() => onChange({ kind: "new", asset: a })} />
               ))}
             </>
           )}
