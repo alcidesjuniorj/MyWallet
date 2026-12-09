@@ -6,6 +6,7 @@ import type { AssetClass } from "@prisma/client";
 import { D } from "@/lib/finance/decimal";
 import { computePosition, sortTxs } from "@/lib/finance/position";
 import type { FinTx } from "@/lib/finance/types";
+import type { IncomeTxType } from "./types";
 import {
   B3FormatError,
   computeImportKey,
@@ -23,8 +24,12 @@ export const B3_PROVENTOS_SOURCE = "B3_PROVENTOS";
 
 export type B3ReportKind = "negociacao" | "proventos";
 
-/** DIVIDEND, JCP, INCOME (rendimento: FII_INCOME ou DIVIDEND conforme a classe) ou não suportado. */
-export type B3IncomeKind = "DIVIDEND" | "JCP" | "INCOME" | "UNSUPPORTED";
+/**
+ * DIVIDEND, JCP, INCOME (rendimento: FII_INCOME ou DIVIDEND conforme a classe),
+ * REFUND (provento repassado pelo tomador no aluguel), CAPITAL_RETURN (amortização/restituição de capital)
+ * ou não suportado.
+ */
+export type B3IncomeKind = "DIVIDEND" | "JCP" | "INCOME" | "REFUND" | "CAPITAL_RETURN" | "UNSUPPORTED";
 
 export interface B3IncomeRow {
   line: number;
@@ -85,14 +90,19 @@ export function incomeKindOf(eventRaw: string): B3IncomeKind {
   if (k.startsWith("dividendo")) return "DIVIDEND";
   if (k.includes("juros sobre capital")) return "JCP";
   if (k.startsWith("rendimento")) return "INCOME";
+  if (k.startsWith("reembolso")) return "REFUND";
+  if (k.startsWith("amortizacao") || k.includes("restituicao de capital")) return "CAPITAL_RETURN";
   return "UNSUPPORTED";
 }
 
 /** Tipo de lançamento do sistema; "Rendimento" depende da classe do ativo. */
-export function incomeTxType(kind: B3IncomeKind, assetClass: AssetClass): "DIVIDEND" | "JCP" | "FII_INCOME" | null {
+export function incomeTxType(kind: B3IncomeKind, assetClass: AssetClass): IncomeTxType | null {
   if (kind === "DIVIDEND") return "DIVIDEND";
   if (kind === "JCP") return "JCP";
   if (kind === "INCOME") return assetClass === "FII" ? "FII_INCOME" : "DIVIDEND";
+  if (kind === "REFUND") return "INCOME_REFUND";
+  // renda fixa: o preço é calculado pelo principal comprado e não desconta amortizações
+  if (kind === "CAPITAL_RETURN") return assetClass === "FIXED_INCOME" ? null : "CAPITAL_RETURN";
   return null;
 }
 

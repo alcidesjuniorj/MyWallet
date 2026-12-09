@@ -182,7 +182,7 @@ export async function analyzeNegociacao(
     period: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
     counts,
     totalValue: { buys: sum("BUY"), sells: sum("SELL") },
-    incomeByType: { DIVIDEND: 0, JCP: 0, FII_INCOME: 0 },
+    incomeByType: { DIVIDEND: 0, JCP: 0, FII_INCOME: 0, INCOME_REFUND: 0, CAPITAL_RETURN: 0 },
     brokers,
     assets: assets.sort((a, b) => Number(a.exists) - Number(b.exists) || a.ticker.localeCompare(b.ticker)),
     rows: rows

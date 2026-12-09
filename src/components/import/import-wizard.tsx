@@ -178,7 +178,8 @@ export function ImportWizard({
   const brokerName = useMemo(() => new Map(preview?.brokers.map((b) => [b.key, b.name]) ?? []), [preview]);
   const rows = useMemo(() => (preview?.rows ?? []).filter((r) => filter === "all" || r.status === filter), [preview, filter]);
   const visibleRows = showAll ? rows : rows.slice(0, 40);
-  const incomeTotal = preview ? preview.incomeByType.DIVIDEND + preview.incomeByType.JCP + preview.incomeByType.FII_INCOME : 0;
+  // valor que entra com as linhas novas (proventos e devoluções de capital)
+  const incomeTotal = preview ? Object.values(preview.incomeByType).reduce((s, v) => s + v, 0) : 0;
   const eventLabel = (r: ImportPreviewRow) => (r.incomeType ? TX_LABEL[r.incomeType] : r.event ?? "");
 
   // ---------------------------------------------------------------- resultado
@@ -338,7 +339,7 @@ export function ImportWizard({
           </div>
           {isIncome && preview.counts.new > 0 && (
             <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-              {(["DIVIDEND", "JCP", "FII_INCOME"] as const)
+              {(["DIVIDEND", "JCP", "FII_INCOME", "INCOME_REFUND", "CAPITAL_RETURN"] as const)
                 .filter((t) => preview.incomeByType[t] > 0)
                 .map((t) => (
                   <Badge key={t}>
