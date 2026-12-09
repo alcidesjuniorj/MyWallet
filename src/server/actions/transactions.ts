@@ -84,7 +84,7 @@ export async function saveTransactionAction(_: ActionState, fd: FormData): Promi
     if (!(quantity > 0)) errors.quantity = "Quantidade deve ser maior que zero";
     if (unitPrice < 0) errors.unitPrice = "Custo inválido";
   }
-  if (group === "income" || group === "cash") {
+  if (group === "income" || group === "cash" || type === "CAPITAL_RETURN") {
     if (!(amount > 0)) errors.amount = "Valor deve ser maior que zero";
   }
   if ((type === "SPLIT" || type === "GROUPING") && !(ratio > 0)) errors.ratio = "Informe o fator";
@@ -122,7 +122,7 @@ export async function saveTransactionAction(_: ActionState, fd: FormData): Promi
     date,
     quantity: type === "BUY" || type === "SELL" || type === "BONUS" ? quantity : 0,
     unitPrice: type === "BUY" || type === "SELL" || type === "BONUS" ? unitPrice : 0,
-    amount: group === "income" || group === "cash" ? amount : 0,
+    amount: group === "income" || group === "cash" || type === "CAPITAL_RETURN" ? amount : 0,
     fees: group === "trade" || group === "cash" ? fees : 0,
     taxes: type === "SELL" || group === "income" ? taxes : 0,
     ratio: type === "SPLIT" || type === "GROUPING" ? ratio : null,

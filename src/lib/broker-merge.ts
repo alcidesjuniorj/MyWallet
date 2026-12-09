@@ -1,4 +1,5 @@
 import type { TransactionType } from "@prisma/client";
+import { INCOME_TYPES } from "@/lib/finance/types";
 
 /** Junção de contas de corretora: detecção de lançamentos repetidos entre as duas contas. */
 
@@ -24,13 +25,14 @@ export interface MergeDuplicate {
   preselected: boolean;
 }
 
-const INCOME: TransactionType[] = ["DIVIDEND", "JCP", "FII_INCOME", "INTEREST", "LEND_FEE"];
+// lançamentos comparados pelo valor: proventos e devolução de capital
+const BY_AMOUNT: TransactionType[] = [...INCOME_TYPES, "CAPITAL_RETURN"];
 const r8 = (n: number) => Math.round(n * 1e8) / 1e8;
 
 function keyOf(t: MergeTx): string | null {
   if (!t.assetId) return null;
   if (t.type === "BUY" || t.type === "SELL") return `${t.assetId}|${t.type}|${t.date}|${r8(t.quantity)}|${r8(t.unitPrice)}`;
-  if (INCOME.includes(t.type)) return `${t.assetId}|${t.type}|${t.date}|${r8(t.amount)}`;
+  if (BY_AMOUNT.includes(t.type)) return `${t.assetId}|${t.type}|${t.date}|${r8(t.amount)}`;
   return null;
 }
 

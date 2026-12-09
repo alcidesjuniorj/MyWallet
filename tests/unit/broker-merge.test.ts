@@ -38,3 +38,15 @@ describe("junção de contas: duplicatas", () => {
     expect(findMergeDuplicates([tx({ id: "a", ...dep })], [tx({ id: "b", ...dep })])).toEqual([]);
   });
 });
+
+describe("junção de contas: devolução de capital e reembolso", () => {
+  for (const type of ["CAPITAL_RETURN", "INCOME_REFUND"] as const) {
+    it(`${type} igual por valor é duplicata, com a manual marcada`, () => {
+      const src = [tx({ id: "m1", type, quantity: 0, unitPrice: 0, amount: 7.3 })];
+      const dst = [tx({ id: "i1", type, quantity: 0, unitPrice: 0, amount: 7.3, imported: true })];
+      const d = findMergeDuplicates(src, dst);
+      expect(d).toHaveLength(1);
+      expect(d[0]).toMatchObject({ deleteId: "m1", preselected: true });
+    });
+  }
+});
